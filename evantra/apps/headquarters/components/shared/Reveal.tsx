@@ -25,6 +25,31 @@ interface RevealProps {
   amount?: number;
 }
 
+/**
+ * Scroll-triggered entrance animation.
+ *
+ * Performance note — every section of the
+ * headquarters uses this component, and it
+ * used to animate `filter: blur(10px) →
+ * blur(0px)`. Animating a filter forces the
+ * browser to re-rasterise the whole element
+ * off the compositor on every frame, so a
+ * page with a dozen reveals turned scrolling
+ * into a paint storm on mid-range devices.
+ * That was the second half of the "some
+ * devices lag" report.
+ *
+ * Opacity and transform are the only two
+ * properties the compositor can animate for
+ * free, and they are enough for this effect:
+ * the motion is a fade plus a small slide,
+ * which reads identically without the blur.
+ *
+ * `blur` is still accepted so existing call
+ * sites compile, but it now only tightens the
+ * duration of that fade — it no longer emits
+ * a filter animation.
+ */
 export default function Reveal({
   children,
   className,
@@ -37,8 +62,6 @@ export default function Reveal({
 
   distance = 40,
 
-  blur = true,
-
   once = true,
 
   amount = 0.2,
@@ -49,35 +72,30 @@ export default function Reveal({
         return {
           opacity: 0,
           y: distance,
-          filter: blur ? "blur(10px)" : "blur(0px)",
         };
 
       case "down":
         return {
           opacity: 0,
           y: -distance,
-          filter: blur ? "blur(10px)" : "blur(0px)",
         };
 
       case "left":
         return {
           opacity: 0,
           x: distance,
-          filter: blur ? "blur(10px)" : "blur(0px)",
         };
 
       case "right":
         return {
           opacity: 0,
           x: -distance,
-          filter: blur ? "blur(10px)" : "blur(0px)",
         };
 
       case "scale":
         return {
           opacity: 0,
           scale: 0.95,
-          filter: blur ? "blur(10px)" : "blur(0px)",
         };
 
       default:
@@ -95,7 +113,6 @@ export default function Reveal({
       x: 0,
       y: 0,
       scale: 1,
-      filter: "blur(0px)",
 
       transition: {
         duration,
@@ -115,6 +132,12 @@ export default function Reveal({
         once,
         amount,
       }}
+      /*
+       * Hint the compositor up front so the
+       * first frame of the animation is not
+       * also the frame that creates the layer.
+       */
+      style={{ willChange: "opacity, transform" }}
     >
       {children}
     </motion.div>

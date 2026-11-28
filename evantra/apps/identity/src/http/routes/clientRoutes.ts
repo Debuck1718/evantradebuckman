@@ -1,6 +1,11 @@
 import { Router } from "express";
 
 import { HttpFactory } from "../../factory/HttpFactory";
+import {
+  ClientManagementRateLimit,
+  TokenRateLimit,
+  whenEnabled,
+} from "../middleware/RateLimitMiddleware";
 
 type ClientRegistry =
   ReturnType<typeof HttpFactory.create>["clients"];
@@ -21,6 +26,7 @@ export function createClientRoutes(
 
   router.post(
     "/register",
+    whenEnabled(ClientManagementRateLimit),
     controllers.registerClient.handle.bind(
       controllers.registerClient,
     ),
@@ -28,6 +34,7 @@ export function createClientRoutes(
 
   router.post(
     "/redirect-uris",
+    whenEnabled(ClientManagementRateLimit),
     controllers.registerRedirectUri.handle.bind(
       controllers.registerRedirectUri,
     ),
@@ -35,6 +42,7 @@ export function createClientRoutes(
 
   router.post(
     "/approve",
+    whenEnabled(ClientManagementRateLimit),
     controllers.approveClient.handle.bind(
       controllers.approveClient,
     ),
@@ -42,6 +50,7 @@ export function createClientRoutes(
 
   router.post(
     "/rotate-secret",
+    whenEnabled(ClientManagementRateLimit),
     controllers.rotateClientSecret.handle.bind(
       controllers.rotateClientSecret,
     ),

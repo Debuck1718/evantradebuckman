@@ -6,6 +6,11 @@ import { ClientRepository } from "./ClientRepository";
 
 import { InvalidClientError } from "../oauth/errors";
 
+import {
+  HttpError,
+  HttpStatus,
+} from "../http";
+
 /**
  * Coordinates OAuth Client
  * operations.
@@ -27,8 +32,9 @@ export class ClientService {
       );
 
     if (existingClientId) {
-      throw new Error(
-        "Client ID already exists.",
+      throw new HttpError(
+        HttpStatus.CONFLICT,
+        "An application with this client ID already exists. Try registering again.",
       );
     }
 
@@ -37,9 +43,18 @@ export class ClientService {
         client.slug,
       );
 
+    /*
+     * A slug is the human-readable handle for
+     * an application and is globally unique.
+     * The developer picked it, so the conflict
+     * is their decision to revisit — answer 409
+     * with a message they can act on, not a
+     * 500 that reads like the provider broke.
+     */
     if (existingSlug) {
-      throw new Error(
-        "Client slug already exists.",
+      throw new HttpError(
+        HttpStatus.CONFLICT,
+        `The slug "${client.slug}" is already in use. Choose a different slug for your application.`,
       );
     }
 

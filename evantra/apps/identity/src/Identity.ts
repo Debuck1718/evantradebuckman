@@ -21,6 +21,10 @@ import {
 } from "./workflows/VerifyAccountWorkflow";
 
 import {
+  VerificationStatus,
+} from "./workflows/VerificationStatus";
+
+import {
   AuthenticateWorkflow,
 } from "./workflows/AuthenticateWorkflow";
 
@@ -74,7 +78,7 @@ export class Identity {
    */
   async verify(
     token: string,
-  ): Promise<void> {
+  ): Promise<VerificationStatus> {
 
     return this.verifyAccount.execute(
       token,

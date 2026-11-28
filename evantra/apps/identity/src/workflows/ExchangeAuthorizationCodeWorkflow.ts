@@ -95,6 +95,19 @@ export class ExchangeAuthorizationCodeWorkflow {
       client.id
     ) {
 
+      /*
+       * A code presented by the wrong client
+       * is either a misconfiguration or an
+       * attempt to redeem someone else's code.
+       * Either way it must not survive: leaving
+       * it active lets the attacker keep
+       * probing with different client
+       * credentials until one matches.
+       */
+      await this.authorizationCodes.consume(
+        authorizationCode,
+      );
+
       throw new InvalidGrantError(
         "Authorization Code does not belong to this client.",
       );
@@ -111,6 +124,10 @@ export class ExchangeAuthorizationCodeWorkflow {
         .value() !==
       params.redirectUri
     ) {
+
+      await this.authorizationCodes.consume(
+        authorizationCode,
+      );
 
       throw new InvalidGrantError(
         "Invalid redirect URI.",
@@ -137,6 +154,28 @@ export class ExchangeAuthorizationCodeWorkflow {
       });
 
     if (!validPkce) {
+
+      /*
+       * A failed PKCE check burns the code.
+       *
+       * RFC 6749 §4.1.2 and §10.5 treat an
+       * authorization code as single-use. If a
+       * failed verifier left the code Active,
+       * an attacker holding a stolen code could
+       * retry verifiers indefinitely against a
+       * live grant — the classic PKCE
+       * downgrade/online-guessing problem.
+       *
+       * Consuming here also means that if the
+       * legitimate client later presents the
+       * correct verifier it fails, which is the
+       * correct outcome: the presence of a bad
+       * attempt is itself evidence the code
+       * leaked, and the user must start again.
+       */
+      await this.authorizationCodes.consume(
+        authorizationCode,
+      );
 
       throw new InvalidGrantError(
         "PKCE verification failed.",

@@ -19,6 +19,11 @@ import {
   AuditService,
 
 } from "../audit";
+
+import {
+  VerificationStatus,
+} from "./VerificationStatus";
+
 /**
  * Coordinates the verification
  * of an Evantra Account.
@@ -26,15 +31,24 @@ import {
  * This workflow confirms a
  * verification request and
  * activates the associated account.
+ *
+ * Verification is deliberately
+ * idempotent. Opening the link from
+ * the email a second time — a very
+ * common thing to do — must tell the
+ * visitor that the account is already
+ * verified instead of throwing an
+ * error that reads like the account
+ * is broken.
  */
 export class VerifyAccountWorkflow {
 
   constructor(
     private readonly accounts: AccountService,
     private readonly audit:
-  AuditService,
+      AuditService,
     private readonly verifications: VerificationService
-  ) {}
+  ) { }
 
   /**
    * Executes the account
@@ -42,7 +56,7 @@ export class VerifyAccountWorkflow {
    */
   async execute(
     token: string
-  ): Promise<void> {
+  ): Promise<VerificationStatus> {
 
     // Find verification request.
     const verification =
@@ -51,9 +65,13 @@ export class VerifyAccountWorkflow {
       );
 
     if (!verification) {
-      throw new Error(
-        "Verification request not found."
-      );
+      /*
+       * The token is unknown, already
+       * consumed or malformed. Callers
+       * render this as an informative
+       * state, never as a failure.
+       */
+      return VerificationStatus.NOT_FOUND;
     }
 
     // Find account.
@@ -63,19 +81,61 @@ export class VerifyAccountWorkflow {
       );
 
     if (!account) {
-      throw new Error(
-        "Account not found."
-      );
+      return VerificationStatus.NOT_FOUND;
     }
 
-    // Email verification may only complete onboarding.
+    // ======================================================
+    // Already Active
+    // ======================================================
+
+    /*
+     * The link may still be sitting in
+     * an inbox long after the account
+     * was activated on another device.
+     * Consume the now-useless token so
+     * it cannot be replayed, then report
+     * the truthful state.
+     */
+    if (
+      account.getStatus() ===
+      AccountStatus.ACTIVE
+    ) {
+
+      if (!verification.isVerified()) {
+        await this.verifications.delete(
+          verification.id
+        );
+      }
+
+      return VerificationStatus.ALREADY_VERIFIED;
+
+    }
+
+    // ======================================================
+    // Not Verifiable
+    // ======================================================
+
     if (
       account.getStatus() !==
       AccountStatus.PENDING_VERIFICATION
     ) {
-      throw new Error(
-        "Account cannot be verified in its current state."
-      );
+      /*
+       * Suspended, disabled or deleted
+       * accounts cannot be completed by
+       * clicking a link. This is a real
+       * refusal, but the HTTP layer
+       * still explains it in plain
+       * language.
+       */
+      return VerificationStatus.NOT_VERIFIABLE;
+    }
+
+    // ======================================================
+    // Expired
+    // ======================================================
+
+    if (verification.hasExpired()) {
+      return VerificationStatus.EXPIRED;
     }
 
     // Consume the token only after the account state is valid.
@@ -90,18 +150,20 @@ export class VerifyAccountWorkflow {
 
     await this.audit.record({
 
-  accountId:
+      accountId:
 
-    account.id,
+        account.id,
 
-  action:
+      action:
 
-    AuditAction.ACCOUNT_VERIFIED,
+        AuditAction.ACCOUNT_VERIFIED,
 
-  severity:
+      severity:
 
-    AuditSeverity.INFO,
+        AuditSeverity.INFO,
 
-});
+    });
+
+    return VerificationStatus.VERIFIED;
   }
 }

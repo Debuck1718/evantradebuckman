@@ -9,6 +9,11 @@ import {
   IdGenerator,
 } from "../platform/IdGenerator";
 
+import {
+  HttpError,
+  HttpStatus,
+} from "../http";
+
 /**
  * Registers a Redirect URI
  * for an OAuth Client.
@@ -33,11 +38,17 @@ export class RegisterClientRedirectUriWorkflow {
       );
 
     if (!client) {
-      throw new Error("Client not found.");
+      throw new HttpError(
+        HttpStatus.NOT_FOUND,
+        "Client not found.",
+      );
     }
 
     if (client.ownerAccountId !== params.ownerAccountId) {
-      throw new Error("You do not own this client.");
+      throw new HttpError(
+        HttpStatus.FORBIDDEN,
+        "You do not own this client.",
+      );
     }
 
     const redirect =

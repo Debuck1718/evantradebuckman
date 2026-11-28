@@ -46,8 +46,28 @@ export default function ResendVerificationPage() {
   const [loading, setLoading] =
     useState(false);
 
-  const [success, setSuccess] =
-    useState(false);
+  /*
+   * Three outcomes, deliberately
+   * distinguished:
+   *
+   *   "sent"    — a fresh link is on its way.
+   *   "active"  — the account is already
+   *               verified; sign in instead.
+   *   "blocked" — the account exists but
+   *               cannot be verified by email
+   *               (suspended, disabled or
+   *               deleted), which needs support.
+   *
+   * An already-active account used to
+   * produce silence, which read as a broken
+   * form. It is now an explicit, calm
+   * message with a sign-in button.
+   */
+  const [outcome, setOutcome] =
+    useState<"sent" | "active" | "blocked" | null>(null);
+
+  const [notice, setNotice] =
+    useState("");
 
   const [error, setError] =
     useState("");
@@ -58,7 +78,8 @@ export default function ResendVerificationPage() {
     event.preventDefault();
 
     setError("");
-    setSuccess(false);
+    setOutcome(null);
+    setNotice("");
 
     const email =
       contactEmail.trim();
@@ -73,12 +94,34 @@ export default function ResendVerificationPage() {
     setLoading(true);
 
     try {
-      await resendVerification({
+      const response = await resendVerification({
         contactEmail: email,
         ...(returnTo ? { returnTo } : {}),
       });
 
-      setSuccess(true);
+      /*
+       * The identity service answers with a
+       * status rather than an error, so the
+       * page can explain what actually
+       * happened instead of guessing.
+       */
+      if (
+        response.alreadyActive === true ||
+        response.status === "ALREADY_ACTIVE"
+      ) {
+        setOutcome("active");
+      } else if (
+        response.status === "NOT_VERIFIABLE"
+      ) {
+        setOutcome("blocked");
+      } else {
+        setOutcome("sent");
+      }
+
+      setNotice(
+        response.message ??
+          "If an Evantra account is associated with that email address and still requires verification, a new verification email has been sent.",
+      );
     } catch (err) {
       setError(
         err instanceof Error
@@ -119,29 +162,47 @@ export default function ResendVerificationPage() {
 
           <section className="rounded-2xl border border-white/10 bg-white/[0.03] p-8 shadow-2xl backdrop-blur">
 
-            {success ? (
+            {outcome ? (
               <div className="text-center">
 
-                <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10">
-                  <CheckCircle2
-                    size={30}
-                    className="text-emerald-400"
-                  />
+                <div
+                  className={
+                    outcome === "sent"
+                      ? "mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10"
+                      : "mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[#e6b24a]/20 bg-[#e6b24a]/10"
+                  }
+                >
+                  {outcome === "sent" ? (
+                    <CheckCircle2
+                      size={30}
+                      className="text-emerald-400"
+                    />
+                  ) : (
+                    <ShieldCheck
+                      size={28}
+                      className="text-[#e6b24a]"
+                    />
+                  )}
                 </div>
 
                 <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-[#e6b24a]">
-                  Verification email
+                  {outcome === "sent"
+                    ? "Verification email"
+                    : outcome === "active"
+                      ? "Account already active"
+                      : "Account status"}
                 </p>
 
                 <h1 className="text-2xl font-semibold">
-                  Check your email.
+                  {outcome === "sent"
+                    ? "Check your email."
+                    : outcome === "active"
+                      ? "You're already verified."
+                      : "This account needs attention."}
                 </h1>
 
                 <p className="mt-3 text-sm leading-6 text-white/50">
-                  If an Evantra account is associated
-                  with that email address and still
-                  requires verification, a new
-                  verification email has been sent.
+                  {notice}
                 </p>
 
                 <div className="mt-8 flex flex-col gap-3">
@@ -151,19 +212,33 @@ export default function ResendVerificationPage() {
                       : "/login"}
                     className="w-full rounded-xl bg-[#e6b24a] px-5 py-3 text-center text-sm font-semibold text-[#06131f] transition hover:bg-[#f0c15e]"
                   >
-                    Continue to sign in
+                    {outcome === "sent"
+                      ? "Continue to sign in"
+                      : "Sign in with your Evantra ID"}
                   </Link>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSuccess(false);
-                      setContactEmail("");
-                    }}
-                    className="w-full rounded-xl border border-white/10 px-5 py-3 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
-                  >
-                    Send again
-                  </button>
+                  {outcome === "sent" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOutcome(null);
+                        setContactEmail("");
+                        setNotice("");
+                      }}
+                      className="w-full rounded-xl border border-white/10 px-5 py-3 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+                    >
+                      Send again
+                    </button>
+                  )}
+
+                  {outcome === "active" && (
+                    <Link
+                      href="/forgot-password"
+                      className="w-full rounded-xl border border-white/10 px-5 py-3 text-center text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+                    >
+                      Forgot your password?
+                    </Link>
+                  )}
                 </div>
 
               </div>

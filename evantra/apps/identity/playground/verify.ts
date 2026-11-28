@@ -38,13 +38,14 @@ async function main() {
     token
   );
 
-  await identity
+  const status = await identity
     .workflows
     .verifyAccount
     .execute(token);
 
   console.log(
-    "Account verified successfully."
+    "Verification status:",
+    status
   );
 
   await db.end();

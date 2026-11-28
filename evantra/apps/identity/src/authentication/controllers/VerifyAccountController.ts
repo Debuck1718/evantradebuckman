@@ -22,14 +22,19 @@ import {
 
 /**
  * Handles account verification.
+ *
+ * Verification is idempotent: a link
+ * that has already been used, a stale
+ * link or a link for an active account
+ * is reported as a status, not as a
+ * server error.
  */
 export class VerifyAccountController
-  implements HttpController
-{
+  implements HttpController {
   constructor(
     private readonly verify:
       VerifyAccountWorkflow,
-  ) {}
+  ) { }
 
   async handle(
     request: HttpRequest<VerifyAccountRequest>,
@@ -39,10 +44,13 @@ export class VerifyAccountController
       request.body,
     );
 
-    await this.verify.execute(
-      request.body.token,
-    );
+    const status =
+      await this.verify.execute(
+        request.body.token.trim(),
+      );
 
-    return VerificationResponseMapper.success();
+    return VerificationResponseMapper.forStatus(
+      status,
+    );
   }
 }

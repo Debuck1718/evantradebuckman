@@ -1,7 +1,53 @@
 "use client";
 
+import Image from "next/image";
+
 import { motion } from "framer-motion";
 
+/**
+ * Hero background.
+ *
+ * Performance notes — this component
+ * used to be the biggest single cause of
+ * the headquarters lagging on mid-range
+ * phones and older laptops:
+ *
+ *   • The photograph was applied as a CSS
+ *     `background-image`, so it bypassed
+ *     the image optimizer completely and
+ *     every visitor downloaded the full
+ *     ~2.5 MB original before the hero
+ *     could paint.
+ *
+ *   • Three 380–700 px circles were
+ *     rendered with `blur(120px–180px)`.
+ *     On a low-end GPU a blur that large is
+ *     rasterised on the CPU every time the
+ *     element moves, which it did
+ *     continuously.
+ *
+ *   • The moving light sweep animated
+ *     `x` inside a blurred element, forcing
+ *     that same re-rasterisation on every
+ *     frame, forever.
+ *
+ * The image is now a `next/image` element
+ * with an explicit responsive `sizes`, so
+ * the browser receives a correctly sized
+ * AVIF/WebP instead of a 2.5 MB master,
+ * and it is marked priority because it is
+ * the largest contentful paint.
+ *
+ * The decorative glows keep their look
+ * but are rendered as static radial
+ * gradients — a gradient with a soft
+ * falloff is visually almost identical to
+ * a blurred circle at these opacities and
+ * costs nothing to composite. The light
+ * sweep now translates an unblurred
+ * gradient instead of re-rasterising a
+ * blurred one.
+ */
 export default function HeroBackground() {
   return (
     <motion.div
@@ -29,14 +75,18 @@ export default function HeroBackground() {
     >
       {/* Headquarters Image */}
 
-      <div
-        className="absolute inset-0 bg-cover bg-no-repeat"
-        style={{
-          backgroundImage:
-            "url('/images/hero/headquarters-campus.webp')",
-          backgroundPosition: "68% center",
-        }}
-      />
+      <div className="absolute inset-0">
+        <Image
+          src="/images/hero/headquarters-campus.webp"
+          alt=""
+          fill
+          priority
+          fetchPriority="high"
+          quality={75}
+          sizes="100vw"
+          className="object-cover object-[68%_center]"
+        />
+      </div>
 
       {/* Main Left Overlay */}
 
@@ -95,7 +145,7 @@ export default function HeroBackground() {
         "
       />
 
-      {/* Warm Gold Light */}
+      {/* Warm Gold Light — static gradient, no blur filter */}
 
       <div
         className="
@@ -107,11 +157,7 @@ export default function HeroBackground() {
           h-[700px]
           w-[700px]
 
-          rounded-full
-
-          bg-[#D6A43A]/12
-
-          blur-[180px]
+          bg-[radial-gradient(circle,rgba(214,164,58,.16),transparent_70%)]
         "
       />
 
@@ -127,11 +173,7 @@ export default function HeroBackground() {
           h-[520px]
           w-[520px]
 
-          rounded-full
-
-          bg-[#0B4F8C]/10
-
-          blur-[150px]
+          bg-[radial-gradient(circle,rgba(11,79,140,.14),transparent_70%)]
         "
       />
 
@@ -147,11 +189,7 @@ export default function HeroBackground() {
           h-[380px]
           w-[380px]
 
-          rounded-full
-
-          bg-[#FFD77A]/10
-
-          blur-[120px]
+          bg-[radial-gradient(circle,rgba(255,215,122,.13),transparent_70%)]
         "
       />
 
@@ -166,8 +204,16 @@ export default function HeroBackground() {
         "
       />
 
-      {/* Moving Light Sweep */}
-
+      {/*
+       * Moving Light Sweep.
+       *
+       * The blur is gone: translating a
+       * blurred 16rem band makes the browser
+       * re-rasterise the blur on the CPU every
+       * frame. A multi-stop gradient gives the
+       * same soft edge for free and animates
+       * on the compositor.
+       */}
       <motion.div
         initial={{ x: "-30%" }}
         animate={{ x: "130%" }}
@@ -190,11 +236,11 @@ export default function HeroBackground() {
 
           from-transparent
 
-          via-white/8
+          via-white/[0.07]
 
           to-transparent
 
-          blur-3xl
+          will-change-transform
         "
       />
     </motion.div>

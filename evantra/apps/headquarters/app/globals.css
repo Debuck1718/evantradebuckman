@@ -135,6 +135,42 @@ html {
   scroll-behavior: smooth;
 }
 
+/*
+ * Honour the operating system's "reduce
+ * motion" setting.
+ *
+ * This is both an accessibility
+ * requirement and, in practice, the single
+ * most effective performance fix for the
+ * headquarters on low-end hardware: it
+ * turns every infinite decorative loop
+ * (hero drift, light sweep, marker pulses,
+ * showcase glows) into a static frame.
+ * Visitors who have already told their
+ * device they do not want motion are
+ * usually the ones on the weakest devices.
+ *
+ * Content is never hidden by an entrance
+ * animation under this setting, because
+ * the reveal utilities are neutralised to
+ * their final state rather than simply
+ * sped up.
+ */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 body {
   margin: 0;
 

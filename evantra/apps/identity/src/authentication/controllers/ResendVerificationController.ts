@@ -23,16 +23,22 @@ import {
 /**
  * Sends a new account
  * verification email.
+ *
+ * An account that is already active
+ * is reported as such so the visitor
+ * is told to sign in instead of being
+ * left staring at a form that appears
+ * to do nothing.
  */
 export class ResendVerificationController
-implements HttpController {
+  implements HttpController {
 
   constructor(
 
     private readonly resend:
       ResendVerificationWorkflow,
 
-  ) {}
+  ) { }
 
   async handle(
     request:
@@ -48,20 +54,23 @@ implements HttpController {
 
       );
 
-    await this.resend.execute({
+    const status =
+      await this.resend.execute({
 
-      contactEmail:
+        contactEmail:
 
-        request.body.contactEmail,
+          request.body.contactEmail
+            .trim()
+            .toLowerCase(),
 
-      returnTo:
+        returnTo:
 
-        request.body.returnTo ?? null,
+          request.body.returnTo ?? null,
 
-    });
+      });
 
     return ResendVerificationResponseMapper
-      .accepted();
+      .forStatus(status);
 
   }
 

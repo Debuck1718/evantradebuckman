@@ -84,10 +84,13 @@ function VerifyPageContent() {
 
     const [status, setStatus] =
         useState<
-            "verifying" |
-            "success" |
-            "pending" |
-            "error"
+            | "verifying"
+            | "success"
+            | "already"
+            | "pending"
+            | "expired"
+            | "not-verifiable"
+            | "error"
         >("verifying");
 
     const [message, setMessage] =
@@ -126,33 +129,75 @@ function VerifyPageContent() {
             }
 
             try {
-                await verifyAccount(token.trim());
+                const result = await verifyAccount(token.trim());
 
                 if (cancelled) {
                     return;
                 }
 
-                setStatus("success");
-                setMessage(
-                    "Your Evantra ID has been verified successfully.",
-                );
-
                 /*
-                 * Re-read the session now that the
-                 * account is active so the Workspace
-                 * does not flash the sign-in gate.
+                 * The identity service answers a
+                 * status rather than throwing, so a
+                 * link that was already used comes
+                 * back as ALREADY_VERIFIED instead
+                 * of an error. Both outcomes are
+                 * success from the visitor's point
+                 * of view.
                  */
-                await refresh().catch(() => undefined);
+                const alreadyVerified =
+                    result.alreadyVerified === true ||
+                    result.status === "ALREADY_VERIFIED";
 
-                /*
-                 * Move the visitor straight into the
-                 * Workspace once verification lands.
-                 * The button remains for anyone who
-                 * wants to read the confirmation.
-                 */
-                if (!cancelled) {
-                    router.replace(returnTo);
+                if (result.verified !== false) {
+                    setStatus(
+                        alreadyVerified ? "already" : "success",
+                    );
+
+                    setMessage(
+                        result.message ??
+                            (alreadyVerified
+                                ? "Your Evantra ID is already verified. Sign in to continue."
+                                : "Your Evantra ID has been verified. You can sign in now."),
+                    );
+
+                    /*
+                     * Re-read the session now that the
+                     * account is active so the Workspace
+                     * does not flash the sign-in gate.
+                     */
+                    await refresh().catch(() => undefined);
+
+                    if (!cancelled && !alreadyVerified) {
+                        router.replace(returnTo);
+                    }
+
+                    return;
                 }
+
+                /*
+                 * Not verified, but the reason is
+                 * actionable. Each maps to a calm,
+                 * informative state with a clear next
+                 * step — never a red failure screen.
+                 */
+                switch (result.status) {
+                    case "EXPIRED":
+                        setStatus("expired");
+                        break;
+
+                    case "NOT_VERIFIABLE":
+                        setStatus("not-verifiable");
+                        break;
+
+                    default:
+                        setStatus("pending");
+                        break;
+                }
+
+                setMessage(
+                    result.message ??
+                        "Open the verification link we emailed you to confirm your Evantra ID.",
+                );
             } catch (error) {
                 if (cancelled) {
                     return;
@@ -242,7 +287,7 @@ function VerifyPageContent() {
                                 </p>
 
                                 <h1 className="text-2xl font-semibold">
-                                    You're all set.
+                                    You&apos;re all set.
                                 </h1>
 
                                 <p className="mt-3 text-sm leading-6 text-white/50">
@@ -260,6 +305,136 @@ function VerifyPageContent() {
                                 >
                                     Continue
                                 </button>
+                            </div>
+                        )}
+
+                        {/*
+                         * The same link opened a second
+                         * time. This is good news and is
+                         * presented as such: no red, no
+                         * "error", just confirmation and
+                         * a way forward.
+                         */}
+                        {status === "already" && (
+                            <div className="text-center">
+                                <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-emerald-400/20 bg-emerald-400/10">
+                                    <CheckCircle2
+                                        size={30}
+                                        className="text-emerald-400"
+                                    />
+                                </div>
+
+                                <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-[#e6b24a]">
+                                    Already verified
+                                </p>
+
+                                <h1 className="text-2xl font-semibold">
+                                    Your account is verified.
+                                </h1>
+
+                                <p className="mt-3 text-sm leading-6 text-white/50">
+                                    {message}
+                                </p>
+
+                                <div className="mt-8 flex flex-col gap-3">
+                                    <Link
+                                        href={`/login?returnTo=${encodeURIComponent(
+                                            returnTo,
+                                        )}`}
+                                        className="w-full rounded-xl bg-[#e6b24a] px-5 py-3 text-center text-sm font-semibold text-[#06131f] transition hover:bg-[#f0c15e]"
+                                    >
+                                        Sign in
+                                    </Link>
+                                </div>
+                            </div>
+                        )}
+
+                        {/*
+                         * The link expired. Nothing is
+                         * broken; the visitor needs a new
+                         * link.
+                         */}
+                        {status === "expired" && (
+                            <div className="text-center">
+                                <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[#e6b24a]/20 bg-[#e6b24a]/10">
+                                    <Mail
+                                        size={28}
+                                        className="text-[#e6b24a]"
+                                    />
+                                </div>
+
+                                <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-[#e6b24a]">
+                                    Link expired
+                                </p>
+
+                                <h1 className="text-2xl font-semibold">
+                                    Request a new link.
+                                </h1>
+
+                                <p className="mt-3 text-sm leading-6 text-white/50">
+                                    {message}
+                                </p>
+
+                                <div className="mt-8 flex flex-col gap-3">
+                                    <Link
+                                        href={`/verify/resend?returnTo=${encodeURIComponent(
+                                            returnTo,
+                                        )}`}
+                                        className="w-full rounded-xl bg-[#e6b24a] px-5 py-3 text-center text-sm font-semibold text-[#06131f] transition hover:bg-[#f0c15e]"
+                                    >
+                                        Resend verification email
+                                    </Link>
+
+                                    <Link
+                                        href={`/login?returnTo=${encodeURIComponent(
+                                            returnTo,
+                                        )}`}
+                                        className="w-full rounded-xl border border-white/10 px-5 py-3 text-center text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+                                    >
+                                        Return to sign in
+                                    </Link>
+                                </div>
+                            </div>
+                        )}
+
+                        {/*
+                         * A suspended or disabled account
+                         * cannot be verified by link. Say
+                         * so plainly and point at support
+                         * instead of asking them to click
+                         * the same broken link again.
+                         */}
+                        {status === "not-verifiable" && (
+                            <div className="text-center">
+                                <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full border border-[#e6b24a]/20 bg-[#e6b24a]/10">
+                                    <ShieldCheck
+                                        size={28}
+                                        className="text-[#e6b24a]"
+                                    />
+                                </div>
+
+                                <p className="mb-3 text-xs font-medium uppercase tracking-[0.22em] text-[#e6b24a]">
+                                    Account status
+                                </p>
+
+                                <h1 className="text-2xl font-semibold">
+                                    This account needs attention.
+                                </h1>
+
+                                <p className="mt-3 text-sm leading-6 text-white/50">
+                                    {message}
+                                </p>
+
+                                <div className="mt-8 flex flex-col gap-3">
+                                    <Link
+                                        href={`/login?returnTo=${encodeURIComponent(
+                                            returnTo,
+                                        )}`}
+                                        className="w-full rounded-xl bg-[#e6b24a] px-5 py-3 text-center text-sm font-semibold text-[#06131f] transition hover:bg-[#f0c15e]"
+                                    >
+                                        Return to sign in
+                                    </Link>
+                                </div>
                             </div>
                         )}
 

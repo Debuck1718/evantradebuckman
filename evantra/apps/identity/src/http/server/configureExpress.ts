@@ -13,6 +13,12 @@ import { LoggingMiddleware } from "../middleware/LoggingMiddleware";
 import { OAuthErrorMiddleware } from "../middleware/OAuthErrorMiddleware";
 import { RequestIdMiddleware } from "../middleware/RequestIdMiddleware";
 import { ErrorMiddleware } from "../middleware/ErrorMiddleware";
+import { HostValidationMiddleware } from "../middleware/HostValidationMiddleware";
+import { SameSiteEnforcementMiddleware } from "../middleware/SameSiteEnforcementMiddleware";
+import {
+  GlobalRateLimit,
+  whenEnabled,
+} from "../middleware/RateLimitMiddleware";
 
 import { createRoutes } from "../routes";
 
@@ -40,18 +46,125 @@ export function configureExpress(
     "x-powered-by",
   );
 
+  /*
+   * Proxy trust.
+   *
+   * This used to be `true`, which tells
+   * Express to believe the left-most
+   * X-Forwarded-For entry. Behind the
+   * single load balancer this service
+   * actually runs behind, that means any
+   * client can send its own
+   * X-Forwarded-For and pick the IP the
+   * rate limiter, audit log and session
+   * records all key on — a free pass to
+   * bypass every per-IP limit.
+   *
+   * The trusted hop count is configurable
+   * because it depends on the hosting
+   * topology. The default of 1 is correct
+   * for one managed load balancer in
+   * front of the service; set
+   * EVANTRA_TRUST_PROXY_HOPS if there are
+   * more.
+   */
   app.set(
     "trust proxy",
-    true,
+    trustedProxyHops(),
   );
 
   // ==========================================================
-  // Security
+  // Trusted Hosts
+  // ==========================================================
+
+  /*
+   * Reject requests aimed at a host we
+   * do not own. Without this, the Host
+   * header flows into generated links
+   * and turns the provider into a
+   * password-reset-poisoning weapon.
+   */
+  app.use(
+    HostValidationMiddleware,
+  );
+
+  // ==========================================================
+  // Security Headers
   // ==========================================================
 
   app.use(
-    helmet(),
+    helmet({
+
+      /*
+       * The API speaks JSON to first-party
+       * web clients and to developer
+       * backends. It never renders HTML, so
+       * the document-centric defaults are
+       * disabled rather than advertising a
+       * policy for pages that do not exist.
+       */
+      contentSecurityPolicy: {
+        useDefaults: false,
+        directives: {
+          "default-src": ["'none'"],
+          "frame-ancestors": ["'none'"],
+          "base-uri": ["'none'"],
+          "form-action": ["'none'"],
+        },
+      },
+
+      crossOriginResourcePolicy: {
+        policy: "same-site",
+      },
+
+      crossOriginOpenerPolicy: {
+        policy: "same-origin",
+      },
+
+      referrerPolicy: {
+        policy: "no-referrer",
+      },
+
+      /*
+       * A short, fixed HSTS lifetime keeps
+       * the door open for a compliant
+       * rollback while still pinning
+       * browsers to HTTPS.
+       */
+      strictTransportSecurity: {
+        maxAge: 15552000,
+        includeSubDomains: false,
+        preload: false,
+      },
+
+      frameguard: {
+        action: "deny",
+      },
+
+      noSniff: true,
+
+    }),
   );
+
+  /*
+   * Responses to authenticated requests
+   * must never be stored by a shared cache.
+   */
+  app.use((_request, response, next) => {
+
+    response.setHeader(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, private",
+    );
+
+    response.setHeader(
+      "Pragma",
+      "no-cache",
+    );
+
+    next();
+
+  });
 
   app.use(
     cors({
@@ -59,6 +172,31 @@ export function configureExpress(
       origin: trustedOrigins(),
 
       credentials: true,
+
+      methods: [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS",
+      ],
+
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Request-Id",
+        "X-Session-Id",
+      ],
+
+      exposedHeaders: [
+        "RateLimit",
+        "RateLimit-Policy",
+        "Retry-After",
+        "X-Request-Id",
+      ],
+
+      maxAge: 600,
 
     }),
   );
@@ -87,10 +225,20 @@ export function configureExpress(
   // Body Parsers
   // ==========================================================
 
+  /*
+   * Bodies are small by nature here:
+   * credentials, tokens, client metadata.
+   * 100kb is generous for every endpoint
+   * and shrinks the memory an attacker can
+   * force the process to allocate per
+   * connection.
+   */
   app.use(
     express.json({
 
-      limit: "1mb",
+      limit: "100kb",
+
+      strict: true,
 
     }),
   );
@@ -98,9 +246,11 @@ export function configureExpress(
   app.use(
     express.urlencoded({
 
-      extended: true,
+      extended: false,
 
-      limit: "1mb",
+      limit: "100kb",
+
+      parameterLimit: 50,
 
     }),
   );
@@ -111,7 +261,7 @@ export function configureExpress(
    */
   app.use(
     express.text({
-      limit: "1mb",
+      limit: "100kb",
     }),
   );
 
@@ -125,6 +275,28 @@ export function configureExpress(
       type: "application/octet-stream",
       limit: "2mb",
     }),
+  );
+
+  // ==========================================================
+  // Abuse Controls
+  // ==========================================================
+
+  /*
+   * A coarse ceiling for every route,
+   * keyed per client address. Route
+   * families that need tighter limits
+   * apply their own on top.
+   */
+  app.use(
+    whenEnabled(GlobalRateLimit),
+  );
+
+  /*
+   * Cookie-authenticated state changes
+   * must come from an Evantra origin.
+   */
+  app.use(
+    SameSiteEnforcementMiddleware,
   );
 
   // ==========================================================
@@ -223,6 +395,26 @@ export function configureExpress(
 
 }
 
+/**
+ * Number of reverse proxies to trust
+ * when resolving the client address.
+ */
+function trustedProxyHops(): number {
+
+  const configured =
+    Number.parseInt(
+      process.env.EVANTRA_TRUST_PROXY_HOPS ?? "",
+      10,
+    );
+
+  if (Number.isFinite(configured) && configured >= 0) {
+    return configured;
+  }
+
+  return 1;
+
+}
+
 function trustedOrigins(): string[] {
   const configured = process.env.EVANTRA_ALLOWED_ORIGINS
     ?.split(",")
@@ -236,6 +428,9 @@ function trustedOrigins(): string[] {
   return [
     "https://identity.evantradebuckman.com",
     "https://workspace.evantradebuckman.com",
+    "https://www.evantradebuckman.com",
+    "https://evantradebuckman.com",
     "http://localhost:3000",
+    "http://localhost:3001",
   ];
 }

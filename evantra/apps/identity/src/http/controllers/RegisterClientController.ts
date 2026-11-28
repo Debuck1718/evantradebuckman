@@ -10,6 +10,29 @@ import {
 } from "../../workflows";
 
 /**
+ * Returns true for an absolute
+ * http(s) URL.
+ */
+function isHttpUrl(value: string): boolean {
+
+  try {
+
+    const url = new URL(value);
+
+    return (
+      url.protocol === "https:" ||
+      url.protocol === "http:"
+    );
+
+  } catch {
+
+    return false;
+
+  }
+
+}
+
+/**
  * Registers a new OAuth client.
  */
 export class RegisterClientController {
@@ -110,6 +133,71 @@ export class RegisterClientController {
         return;
       }
 
+      /*
+       * Normalise before validating so
+       * "Acme Dashboard" and "acme-dashboard"
+       * cannot slip past the slug format
+       * check and then collide in the
+       * database as a raw 500.
+       */
+      const normalizedSlug =
+        slug
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, "-")
+          .replace(/-{2,}/g, "-")
+          .replace(/^-+|-+$/g, "");
+
+      if (
+        normalizedSlug.length < 2 ||
+        normalizedSlug.length > 63
+      ) {
+        response.status(400).json({
+          error: {
+            code: "INVALID_REQUEST",
+            message:
+              "Slug must be between 2 and 63 characters using lowercase letters, numbers and hyphens.",
+          },
+        });
+
+        return;
+      }
+
+      if (name.length > 120) {
+        response.status(400).json({
+          error: {
+            code: "INVALID_REQUEST",
+            message:
+              "Application name must be 120 characters or fewer.",
+          },
+        });
+
+        return;
+      }
+
+      if (description && description.length > 1000) {
+        response.status(400).json({
+          error: {
+            code: "INVALID_REQUEST",
+            message:
+              "Description must be 1000 characters or fewer.",
+          },
+        });
+
+        return;
+      }
+
+      if (homepageUrl && !isHttpUrl(homepageUrl)) {
+        response.status(400).json({
+          error: {
+            code: "INVALID_REQUEST",
+            message:
+              "Homepage URL must be an absolute http(s) URL.",
+          },
+        });
+
+        return;
+      }
+
       const payload: {
         ownerAccountId: string;
         name: string;
@@ -122,7 +210,7 @@ export class RegisterClientController {
       } = {
         ownerAccountId,
         name,
-        slug,
+        slug: normalizedSlug,
         firstParty,
         clientType,
       };

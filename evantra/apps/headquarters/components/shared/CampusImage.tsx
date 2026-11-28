@@ -61,6 +61,7 @@ export default function CampusImage({
         alt={alt}
         fill
         priority={priority}
+        quality={priority ? 90 : 70}
         sizes="
           (max-width:768px) 100vw,
           (max-width:1280px) 90vw,
@@ -73,6 +74,8 @@ export default function CampusImage({
           duration-700
 
           hover:scale-[1.015]
+
+          will-change-transform
         "
       />
 

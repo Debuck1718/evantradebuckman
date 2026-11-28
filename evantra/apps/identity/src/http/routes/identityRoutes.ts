@@ -3,6 +3,16 @@ import { Router } from "express";
 import { HttpFactory } from "../../factory/HttpFactory";
 import { ExpressHttpAdapter } from "../adapters/express/ExpressHttpAdapter";
 
+import {
+  AuthenticationRateLimit,
+  ClientManagementRateLimit,
+  EmailDeliveryRateLimit,
+  RegistrationRateLimit,
+  SessionRateLimit,
+  TokenRateLimit,
+  whenEnabled,
+} from "../middleware/RateLimitMiddleware";
+
 type IdentityRegistry =
   ReturnType<typeof HttpFactory.create>["identity"];
 
@@ -22,6 +32,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/authenticate",
+    whenEnabled(AuthenticationRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.authenticate,
     ),
@@ -29,6 +40,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/register",
+    whenEnabled(RegistrationRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.register,
     ),
@@ -36,6 +48,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/verify",
+    whenEnabled(EmailDeliveryRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.verify,
     ),
@@ -50,6 +63,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/session",
+    whenEnabled(SessionRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.validateSession,
     ),
@@ -57,6 +71,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/session/refresh",
+    whenEnabled(SessionRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.refreshSession,
     ),
@@ -64,6 +79,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/session/touch",
+    whenEnabled(SessionRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.touchSession,
     ),
@@ -106,6 +122,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/forgot-password",
+    whenEnabled(EmailDeliveryRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.forgotPassword,
     ),
@@ -113,6 +130,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/reset-password",
+    whenEnabled(AuthenticationRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.resetPassword,
     ),
@@ -120,6 +138,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/change-password",
+    whenEnabled(AuthenticationRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.changePassword,
     ),
@@ -127,6 +146,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/resend-verification",
+    whenEnabled(EmailDeliveryRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.resendVerification,
     ),
@@ -134,6 +154,7 @@ export function createIdentityRoutes(
 
   router.post(
     "/contact-email/request",
+    whenEnabled(EmailDeliveryRateLimit),
     ExpressHttpAdapter.adapt(
       authentication.requestContactEmailChange,
     ),

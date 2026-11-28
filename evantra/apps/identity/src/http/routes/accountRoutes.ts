@@ -2,6 +2,14 @@ import { Router } from "express";
 
 import { HttpFactory } from "../../factory/HttpFactory";
 
+import {
+  AuthenticationRateLimit,
+  EmailDeliveryRateLimit,
+  RegistrationRateLimit,
+  SessionRateLimit,
+  whenEnabled,
+} from "../middleware/RateLimitMiddleware";
+
 type IdentityRegistry =
   ReturnType<typeof HttpFactory.create>["identity"];
 
@@ -15,6 +23,7 @@ export function createAccountRoutes(
 
   router.post(
     "/authenticate",
+    whenEnabled(AuthenticationRateLimit),
     authentication.authenticate.handle.bind(
       authentication.authenticate,
     ),
@@ -22,6 +31,7 @@ export function createAccountRoutes(
 
   router.post(
     "/register",
+    whenEnabled(RegistrationRateLimit),
     authentication.register.handle.bind(
       authentication.register,
     ),
@@ -29,6 +39,7 @@ export function createAccountRoutes(
 
   router.post(
     "/verify",
+    whenEnabled(EmailDeliveryRateLimit),
     authentication.verify.handle.bind(
       authentication.verify,
     ),
@@ -50,6 +61,7 @@ export function createAccountRoutes(
 
   router.post(
     "/session",
+    whenEnabled(SessionRateLimit),
     authentication.validateSession.handle.bind(
       authentication.validateSession,
     ),
@@ -106,6 +118,7 @@ export function createAccountRoutes(
 
   router.post(
     "/forgot-password",
+    whenEnabled(EmailDeliveryRateLimit),
     authentication.forgotPassword.handle.bind(
       authentication.forgotPassword,
     ),
@@ -113,6 +126,7 @@ export function createAccountRoutes(
 
   router.post(
     "/reset-password",
+    whenEnabled(AuthenticationRateLimit),
     authentication.resetPassword.handle.bind(
       authentication.resetPassword,
     ),
@@ -120,6 +134,7 @@ export function createAccountRoutes(
 
   router.post(
     "/change-password",
+    whenEnabled(AuthenticationRateLimit),
     authentication.changePassword.handle.bind(
       authentication.changePassword,
     ),
@@ -127,6 +142,7 @@ export function createAccountRoutes(
 
   router.post(
     "/resend-verification",
+    whenEnabled(EmailDeliveryRateLimit),
     authentication.resendVerification.handle.bind(
       authentication.resendVerification,
     ),

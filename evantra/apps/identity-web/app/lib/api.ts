@@ -66,12 +66,30 @@ export interface RegisterAccountResponse {
 // ======================================================
 
 export interface VerifyAccountResponse {
-  success?: boolean;
+  verified?: boolean;
+  alreadyVerified?: boolean;
+  status?:
+    | "VERIFIED"
+    | "ALREADY_VERIFIED"
+    | "EXPIRED"
+    | "NOT_VERIFIABLE"
+    | "NOT_FOUND"
+    | "SENT"
+    | "ALREADY_ACTIVE";
   message?: string;
 }
 
 export interface ResendVerificationResponse {
-  success?: boolean;
+  accepted?: boolean;
+  alreadyActive?: boolean;
+  status?:
+    | "VERIFIED"
+    | "ALREADY_VERIFIED"
+    | "EXPIRED"
+    | "NOT_VERIFIABLE"
+    | "NOT_FOUND"
+    | "SENT"
+    | "ALREADY_ACTIVE";
   message?: string;
 }
 
@@ -334,6 +352,16 @@ export async function registerOAuthRedirectUri(
 // ======================================================
 
 export interface VerifyAccountResponse {
+  verified?: boolean;
+  alreadyVerified?: boolean;
+  status?:
+    | "VERIFIED"
+    | "ALREADY_VERIFIED"
+    | "EXPIRED"
+    | "NOT_VERIFIABLE"
+    | "NOT_FOUND"
+    | "SENT"
+    | "ALREADY_ACTIVE";
   message?: string;
 }
 
@@ -343,6 +371,16 @@ export interface ResendVerificationInput {
 }
 
 export interface ResendVerificationResponse {
+  accepted?: boolean;
+  alreadyActive?: boolean;
+  status?:
+    | "VERIFIED"
+    | "ALREADY_VERIFIED"
+    | "EXPIRED"
+    | "NOT_VERIFIABLE"
+    | "NOT_FOUND"
+    | "SENT"
+    | "ALREADY_ACTIVE";
   message?: string;
 }
 

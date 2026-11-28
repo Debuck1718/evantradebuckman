@@ -13,6 +13,7 @@ import {
 	CheckCircle2,
 	Clock,
 	Loader2,
+	TriangleAlert,
 } from "lucide-react";
 
 import {
@@ -61,6 +62,32 @@ export default function RegisterApplicationPage() {
 		status: string;
 	} | null>(null);
 
+	/*
+	 * The client was created but its primary
+	 * redirect URI was not.
+	 *
+	 * These two writes are separate requests to
+	 * two endpoints, so the second can fail after
+	 * the first has already committed. When that
+	 * happened the page showed nothing at all: no
+	 * error, no credentials, no way back — the
+	 * worst possible outcome, because the client
+	 * ID had already been issued and the slug was
+	 * now taken, so retrying the same form failed
+	 * with a conflict and the developer was
+	 * stranded with a half-built, unusable client.
+	 *
+	 * A partial result is surfaced explicitly with
+	 * the credentials the developer must keep.
+	 */
+	const [partial, setPartial] = useState<{
+		clientId: string;
+		clientSecret: string | null;
+		redirectUri: string;
+		status: string;
+		message: string;
+	} | null>(null);
+
 	const canSubmit = useMemo(
 		() =>
 			Boolean(
@@ -79,6 +106,7 @@ export default function RegisterApplicationPage() {
 
 		setError("");
 		setResult(null);
+		setPartial(null);
 
 		if (!account?.id || !session?.sessionId) {
 			setError(
@@ -104,28 +132,17 @@ export default function RegisterApplicationPage() {
 
 		setLoading(true);
 
+		let created:
+			| Awaited<ReturnType<typeof registerOAuthClient>>
+			| null = null;
+
 		try {
-			const created = await registerOAuthClient({
+			created = await registerOAuthClient({
 				name,
 				slug,
 				homepageUrl,
 				description,
 				clientType,
-			});
-
-			const createdRedirect =
-				await registerOAuthRedirectUri({
-					clientId: created.client.clientId,
-					redirectUri,
-					primary: true,
-				});
-
-			setResult({
-				clientId: created.client.clientId,
-				clientSecret: created.clientSecret,
-				redirectUri:
-					createdRedirect.redirectUri.redirectUri,
-				status: created.client.status,
 			});
 		} catch (err) {
 			setError(
@@ -133,6 +150,45 @@ export default function RegisterApplicationPage() {
 					? err.message
 					: "Unable to register this application.",
 			);
+			setLoading(false);
+			return;
+		}
+
+		/*
+		 * From here the client EXITS. Every
+		 * failure below must still show the
+		 * developer what was created, because the
+		 * client id and the one-time secret can
+		 * never be retrieved again.
+		 */
+		const base = {
+			clientId: created.client.clientId,
+			clientSecret: created.clientSecret,
+			status: created.client.status,
+		};
+
+		try {
+			const createdRedirect =
+				await registerOAuthRedirectUri({
+					clientId: created.client.clientId,
+					redirectUri: redirectUri.trim(),
+					primary: true,
+				});
+
+			setResult({
+				...base,
+				redirectUri:
+					createdRedirect.redirectUri.redirectUri,
+			});
+		} catch (err) {
+			setPartial({
+				...base,
+				redirectUri: redirectUri.trim(),
+				message:
+					err instanceof Error
+						? err.message
+						: "The redirect URI could not be registered.",
+			});
 		} finally {
 			setLoading(false);
 		}
@@ -348,8 +404,31 @@ export default function RegisterApplicationPage() {
 						</div>
 
 						{error && (
-							<div className="rounded-xl border border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-300">
+							<div
+								role="alert"
+								className="rounded-xl border border-red-400/20 bg-red-400/5 px-4 py-3 text-sm text-red-300"
+							>
 								{error}
+
+								{/*
+								 * A slug conflict is
+								 * recoverable in place:
+								 * tell the developer
+								 * exactly what to change so
+								 * they do not conclude the
+								 * portal is broken.
+								 */}
+								{/slug/i.test(error) && (
+									<p className="mt-2 text-xs leading-5 text-red-200/80">
+										Slugs are unique across all
+										Evantra applications. Try a
+										variant such as{" "}
+										<span className="font-mono text-[#fae59a]">
+											{slug || "your-app"}-1
+										</span>
+										.
+									</p>
+								)}
 							</div>
 						)}
 
@@ -370,8 +449,93 @@ export default function RegisterApplicationPage() {
 								"Create OAuth client"
 							)}
 						</button>
+
+						<p className="text-center text-xs leading-5 text-white/35">
+							Every new client starts pending
+							approval. You can close this page
+							without losing anything you have
+							entered.
+						</p>
 					</form>
 				</section>
+
+				{partial && (
+					<section
+						role="alert"
+						className="mt-7 rounded-3xl border border-amber-400/25 bg-amber-400/[0.06] p-6"
+					>
+						<div className="flex items-center gap-2 text-amber-200">
+							<TriangleAlert size={18} />
+							<p className="text-sm font-semibold">
+								Application created — one step needs
+								attention
+							</p>
+						</div>
+
+						<p className="mt-3 text-sm leading-relaxed text-white/70">
+							Your OAuth client exists and its
+							credentials below are valid. The
+							redirect URI could not be saved
+							because:{" "}
+							<span className="text-amber-200">
+								{partial.message}
+							</span>
+						</p>
+
+						<p className="mt-2 text-xs leading-5 text-white/50">
+							Keep the client secret now — it is
+							shown only once. Then contact
+							Evantra Support with the client ID
+							below to have the redirect URI
+							registered. Do not create the
+							application again: the slug{" "}
+							<span className="font-mono text-[#fae59a]">
+								{slug}
+							</span>{" "}
+							is now taken.
+						</p>
+
+						<div className="mt-5 space-y-4 text-sm">
+							<div>
+								<p className="text-xs uppercase tracking-[0.16em] text-white/35">
+									Client ID
+								</p>
+								<p className="mt-1 break-all text-white/85">
+									{partial.clientId}
+								</p>
+							</div>
+
+							{partial.clientSecret && (
+								<div>
+									<p className="text-xs uppercase tracking-[0.16em] text-white/35">
+										Client Secret
+									</p>
+									<p className="mt-1 break-all text-white/85">
+										{partial.clientSecret}
+									</p>
+								</div>
+							)}
+
+							<div>
+								<p className="text-xs uppercase tracking-[0.16em] text-white/35">
+									Requested Redirect URI (not
+									saved)
+								</p>
+								<p className="mt-1 break-all text-white/85">
+									{partial.redirectUri}
+								</p>
+							</div>
+						</div>
+
+						<Link
+							href="/workspace/applications"
+							className="mt-5 inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2.5 text-xs font-semibold text-white transition hover:border-[#e6b24a]/40 hover:text-[#fae59a]"
+						>
+							<ArrowLeft size={14} />
+							Back to applications
+						</Link>
+					</section>
+				)}
 
 				{result && (
 					<section className="mt-7 rounded-3xl border border-emerald-400/20 bg-emerald-400/[0.06] p-6">

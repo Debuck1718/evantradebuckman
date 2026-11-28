@@ -42,6 +42,15 @@ export default function ShowcaseBackground() {
 
       {/* ==========================================
           Left Glow
+
+          A blurred orb that also scales and
+          fades is re-rasterised on the CPU on
+          every frame of a 12-second loop. The
+          radial gradient below is
+          pixel-equivalent at these opacities
+          and composites on the GPU, so the
+          animation stays smooth on hardware
+          that cannot afford a 140 px blur.
       =========================================== */}
 
       <motion.div
@@ -63,13 +72,11 @@ export default function ShowcaseBackground() {
           h-96
           w-96
 
-          rounded-full
-
-          bg-[hsl(var(--accent))]/15
-
-          blur-[140px]
+          bg-[radial-gradient(circle,hsl(var(--accent)/0.16),transparent_70%)]
 
           pointer-events-none
+
+          will-change-transform
         "
       />
 
@@ -96,18 +103,21 @@ export default function ShowcaseBackground() {
           h-[28rem]
           w-[28rem]
 
-          rounded-full
-
-          bg-cyan-500/10
-
-          blur-[160px]
+          bg-[radial-gradient(circle,rgba(6,182,212,0.14),transparent_70%)]
 
           pointer-events-none
+
+          will-change-transform
         "
       />
 
       {/* ==========================================
           Accent Orb
+
+          Large enough (40) that `blur-3xl` is
+          already close to a soft radial
+          falloff; using the gradient directly
+          removes the filter pass altogether.
       =========================================== */}
 
       <motion.div
@@ -131,13 +141,11 @@ export default function ShowcaseBackground() {
           h-40
           w-40
 
-          rounded-full
-
-          bg-white/5
-
-          blur-3xl
+          bg-[radial-gradient(circle,rgba(255,255,255,0.10),transparent_70%)]
 
           pointer-events-none
+
+          will-change-transform
         "
       />
     </>

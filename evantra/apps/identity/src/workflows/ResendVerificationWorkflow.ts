@@ -26,9 +26,22 @@ import {
   Clock,
 } from "../platform/Clock";
 
+import {
+  VerificationStatus,
+} from "./VerificationStatus";
+
 /**
  * Sends a new account
  * verification request.
+ *
+ * A visitor who asks for a
+ * verification email on an account
+ * that is already active used to be
+ * told nothing at all, which made the
+ * form look broken. The workflow now
+ * reports the real state so the
+ * product can say "your account is
+ * already active — sign in" instead.
  */
 export class ResendVerificationWorkflow {
 
@@ -50,12 +63,12 @@ export class ResendVerificationWorkflow {
 
     private readonly clock:
       Clock,
-  ) {}
+  ) { }
 
   async execute(params: {
     contactEmail: string;
     returnTo?: string | null;
-  }): Promise<void> {
+  }): Promise<VerificationStatus> {
 
     // ======================================================
     // Find Account
@@ -68,18 +81,39 @@ export class ResendVerificationWorkflow {
 
     // Prevent account enumeration.
     if (!account) {
-      return;
+      return VerificationStatus.NOT_FOUND;
     }
 
     // ======================================================
-    // Already Verified
+    // Already Active
+    // ======================================================
+
+    /*
+     * No email is sent for an active
+     * account: there is nothing to
+     * verify, and continuing to mail
+     * the address would let an attacker
+     * use this endpoint as a mail
+     * amplification relay. The caller
+     * is told the account is ready to
+     * sign in.
+     */
+    if (
+      account.getStatus() ===
+      AccountStatus.ACTIVE
+    ) {
+      return VerificationStatus.ALREADY_ACTIVE;
+    }
+
+    // ======================================================
+    // Not Verifiable
     // ======================================================
 
     if (
       account.getStatus() !==
       AccountStatus.PENDING_VERIFICATION
     ) {
-      return;
+      return VerificationStatus.NOT_VERIFIABLE;
     }
 
     // ======================================================
@@ -143,5 +177,7 @@ export class ResendVerificationWorkflow {
         returnTo:
           params.returnTo ?? null,
       });
+
+    return VerificationStatus.SENT;
   }
 }

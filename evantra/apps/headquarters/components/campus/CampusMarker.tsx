@@ -24,7 +24,11 @@ export default function CampusMarker({
       type="button"
       onMouseEnter={onHover}
       onMouseLeave={onLeave}
+      onFocus={onHover}
+      onBlur={onLeave}
       onClick={onSelect}
+      aria-label={center.name}
+      aria-pressed={active}
       whileHover={{
         scale: 1.15,
       }}
@@ -38,15 +42,19 @@ export default function CampusMarker({
         -translate-y-1/2
 
         focus:outline-none
+        focus-visible:ring-2
+        focus-visible:ring-[hsl(var(--accent))]
       "
       style={{
         left: `${center.x}%`,
         top: `${center.y}%`,
+        willChange: "transform",
       }}
     >
       {/* Pulse */}
 
       <motion.div
+        aria-hidden="true"
         animate={{
           scale: [1, 1.8],
           opacity: [0.45, 0],
@@ -71,6 +79,8 @@ export default function CampusMarker({
           rounded-full
 
           bg-[hsl(var(--accent))]
+
+          will-change-transform
         "
       />
 
@@ -166,8 +176,6 @@ export default function CampusMarker({
             text-white
 
             shadow-xl
-
-            backdrop-blur-xl
           "
         >
           {center.name}

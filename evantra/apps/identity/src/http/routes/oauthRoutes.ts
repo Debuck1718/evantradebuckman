@@ -6,6 +6,11 @@ import {
   HttpFactory,
 } from "../../factory/HttpFactory";
 
+import {
+  TokenRateLimit,
+  whenEnabled,
+} from "../middleware/RateLimitMiddleware";
+
 type OAuthRegistry =
   ReturnType<
     typeof HttpFactory.create
@@ -42,6 +47,8 @@ export function createOAuthRoutes(
   router.post(
     "/token",
 
+    whenEnabled(TokenRateLimit),
+
     oauth.controllers.token
       .handle
       .bind(
@@ -56,6 +63,8 @@ export function createOAuthRoutes(
   router.post(
     "/revoke",
 
+    whenEnabled(TokenRateLimit),
+
     oauth.controllers.revokeToken
       .handle
       .bind(
@@ -69,6 +78,8 @@ export function createOAuthRoutes(
 
   router.post(
     "/introspect",
+
+    whenEnabled(TokenRateLimit),
 
     oauth.controllers.introspectToken
       .handle
