@@ -25,6 +25,17 @@ process.env.EVANTRA_ALLOWED_ORIGINS =
 process.env.EVANTRA_ALLOWED_HOSTS =
   "identity.evantradebuckman.com";
 
+/*
+ * The API host is what the identity web
+ * app, the SDK and every third-party OAuth
+ * client actually call. It was left out of
+ * the allow-list once and the provider
+ * refused every request in production, so it
+ * is asserted explicitly below.
+ */
+process.env.EVANTRA_IDENTITY_API_URL =
+  "https://evantra-headquarters.onrender.com";
+
 process.env.EVANTRA_RATE_LIMIT_DISABLED =
   process.env.EVANTRA_RATE_LIMIT_DISABLED ?? "false";
 
@@ -216,11 +227,141 @@ async function main(): Promise<void> {
     );
   }
 
+  /*
+   * Even with an explicit allow-list that
+   * names only one host, the deployed API host
+   * must stay reachable: a missing entry here
+   * takes the whole provider down, not one
+   * route.
+   */
+  {
+    const response = await rawRequest(
+      port,
+      "/health",
+      { Host: "evantra-headquarters.onrender.com" },
+    );
+
+    check(
+      "deployed API host is reachable",
+      response.status === 200,
+      `got ${response.status}`,
+    );
+  }
+
+  // ==========================================================
+  // Third-party OAuth clients
+  // ==========================================================
+
+  console.log("\nThird-party OAuth clients");
+
+  /*
+   * A client application Evantra has never
+   * seen must be able to complete a token
+   * exchange from the browser. Without
+   * Access-Control-Allow-Origin the browser
+   * discards the response and the sign-in
+   * silently fails inside the client.
+   */
+  {
+    const response = await fetch(
+      `${base}/oauth/token`,
+      {
+        method: "POST",
+        headers: {
+          "content-type":
+            "application/x-www-form-urlencoded",
+          origin: "https://app.example.com",
+        },
+        body: "grant_type=authorization_code",
+      },
+    );
+
+    check(
+      "token endpoint answers a third-party origin",
+      response.headers.get("access-control-allow-origin") ===
+        "https://app.example.com",
+      response.headers.get("access-control-allow-origin") ??
+        "missing",
+    );
+
+    check(
+      "token endpoint does not grant cross-origin credentials",
+      !response.headers.has("access-control-allow-credentials"),
+    );
+  }
+
+  /*
+   * A navigation from a client application
+   * carries a Referer and no Origin. It must
+   * reach the authorization endpoint rather
+   * than be refused for not being an Evantra
+   * origin.
+   */
+  {
+    const response = await rawRequest(
+      port,
+      "/oauth/authorize?client_id=x&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&response_type=code",
+      {
+        Host: "identity.evantradebuckman.com",
+        Referer: "https://app.example.com/dashboard",
+      },
+    );
+
+    check(
+      "authorize navigation from a client is not refused",
+      response.status === 302 || response.status === 400,
+      `got ${response.status}`,
+    );
+  }
+
+  /*
+   * First-party endpoints keep the strict
+   * allow-list: a foreign origin gets no
+   * cross-origin read access.
+   */
+  {
+    const response = await fetch(
+      `${base}/identity/authenticate`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://evil.example.com",
+        },
+        body: JSON.stringify({}),
+      },
+    );
+
+    check(
+      "first-party endpoint denies cross-origin reads",
+      !response.headers.has("access-control-allow-origin"),
+      response.headers.get("access-control-allow-origin") ??
+        "missing",
+    );
+  }
+
   // ==========================================================
   // Origin enforcement
   // ==========================================================
 
   console.log("\nOrigin enforcement");
+
+  {
+    const response = await rawRequest(
+      port,
+      "/oauth/authorize?client_id=x&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb&response_type=code",
+      {
+        Host: "identity.evantradebuckman.com",
+        Origin: "https://evil.example.com",
+      },
+    );
+
+    check(
+      "cross-origin authorize is rejected",
+      response.status === 403,
+      `got ${response.status}`,
+    );
+  }
 
   {
     const response = await fetch(

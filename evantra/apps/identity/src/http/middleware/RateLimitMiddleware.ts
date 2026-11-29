@@ -6,12 +6,18 @@ import {
 
 import {
   rateLimit,
+  ipKeyGenerator,
   type RateLimitRequestHandler,
 } from "express-rate-limit";
 
 import {
   HttpStatus,
 } from "../HttpStatus";
+
+/**
+ * Matches an IPv6 address.
+ */
+const IPV6_SUBNET = /:/;
 
 /**
  * Rate limiting for Evantra Identity.
@@ -60,6 +66,28 @@ function limiter(options: {
     standardHeaders: "draft-7",
 
     legacyHeaders: false,
+
+    /*
+     * express-rate-limit's default key is
+     * the client address, normalised to the
+     * /64 subnet for IPv6. That is the right
+     * bucket on one machine, and the wrong one
+     * behind a proxy that does not publish the
+     * caller's address: every visitor shares
+     * one bucket, so a handful of sign-ins
+     * from anywhere can lock out everybody.
+     *
+     * IPv6 keeps the subnet key (one host can
+     * rotate through a /64 for free). IPv4 is
+     * counted per address. Anything
+     * unparseable is bucketed as a whole-group
+     * "unknown", which fails closed rather
+     * than letting it escape the limiter.
+     */
+    keyGenerator: (request) =>
+      IPV6_SUBNET.test(request.ip ?? "")
+        ? ipKeyGenerator(request.ip ?? "")
+        : request.ip || "unknown",
 
     /*
      * The application already resolves

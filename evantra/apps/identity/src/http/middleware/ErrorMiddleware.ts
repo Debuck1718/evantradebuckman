@@ -302,6 +302,17 @@ export function ErrorMiddleware(
               ? "The request body is too large."
               : "The request body could not be read.",
 
+          /*
+           * Naming the parser failure in a
+           * machine-readable field lets the
+           * caller tell a malformed body
+           * (entity.parse.failed) apart from
+           * an unsupported content type
+           * (encoding.unsupported) instead of
+           * guessing from prose.
+           */
+          type: error.type,
+
         },
 
       });

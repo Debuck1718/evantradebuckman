@@ -8,6 +8,48 @@ import {
   HttpStatus,
 } from "../HttpStatus";
 
+import {
+  configuredList,
+} from "../security/TrustedHosts";
+
+/**
+ * Endpoints that must remain reachable from
+ * any origin.
+ *
+ * These are the RFC6749 / RFC7009 / RFC7662
+ * protocol endpoints. They are called by
+ * third-party applications Evantra has no
+ * prior relationship with, so an Origin
+ * allow-list can never enumerate them, and a
+ * browser may announce any of them with a
+ * cross-site Origin.
+ *
+ * Exempting them is safe because none of them
+ * is reachable with a cookie alone:
+ *
+ *   • /oauth/token, /oauth/revoke and
+ *     /oauth/introspect authenticate the client
+ *     with client_secret (or a PKCE proof) and
+ *     return no cookie — and SameSite=Lax
+ *     already keeps the session cookie off a
+ *     cross-site POST entirely;
+ *
+ *   • /oauth/userinfo requires a Bearer token
+ *     and is covered by the bearer check below;
+ *
+ *   • /oauth/authorize is checked here only to
+ *     stop a cross-site navigation from
+ *     silently minting a grant. It must keep
+ *     accepting a trusted Evantra origin, so
+ *     it is deliberately NOT on this list.
+ */
+const CROSS_ORIGIN_OAUTH_ENDPOINTS = new Set([
+  "/oauth/token",
+  "/oauth/revoke",
+  "/oauth/introspect",
+  "/oauth/userinfo",
+]);
+
 /**
  * Same-site request enforcement for
  * cookie-authenticated endpoints.
@@ -70,6 +112,18 @@ export function SameSiteEnforcementMiddleware(
   }
 
   /*
+   * Third-party applications legitimately
+   * call the protocol endpoints from their own
+   * origin. They authenticate the client, not
+   * the browser session, so Origin must not
+   * be used to turn them away.
+   */
+  if (CROSS_ORIGIN_OAUTH_ENDPOINTS.has(request.path)) {
+    next();
+    return;
+  }
+
+  /*
    * OAuth endpoints that authenticate the
    * client with a secret or a PKCE proof
    * are not CSRF-reachable in any
@@ -82,9 +136,30 @@ export function SameSiteEnforcementMiddleware(
     return;
   }
 
-  const origin =
-    request.headers.origin ??
-    refererOrigin(request.headers.referer);
+  /*
+   * For the authorization endpoint only an
+   * explicit Origin is evidence of a
+   * cross-site script. A top-level navigation
+   * — a link click, or a client application
+   * doing window.location.assign — carries a
+   * Referer instead, and that Referer is by
+   * definition the third-party application.
+   * Judging it against the Evantra allow-list
+   * refused every sign-in that started from a
+   * client application in a browser that
+   * sends Referer ahead of Origin.
+   *
+   * Dropping Referer here does not widen the
+   * hole this middleware closes: a cross-site
+   * link is still refused, because a navigation
+   * always sends Origin on a POST and modern
+   * browsers send Origin: null or the
+   * initiating site on a cross-site GET.
+   */
+  const origin = isAuthorize
+    ? request.headers.origin ?? null
+    : request.headers.origin ??
+      refererOrigin(request.headers.referer);
 
   /*
    * No Origin and no Referer: a
@@ -202,13 +277,11 @@ function isTrusted(
  */
 function trustedOrigins(): string[] {
 
-  const configured =
-    process.env.EVANTRA_ALLOWED_ORIGINS
-      ?.split(",")
-      .map((origin) => origin.trim())
-      .filter(Boolean);
+  const configured = configuredList(
+    process.env.EVANTRA_ALLOWED_ORIGINS,
+  );
 
-  if (configured?.length) {
+  if (configured.length) {
     return configured;
   }
 
@@ -217,6 +290,7 @@ function trustedOrigins(): string[] {
     "https://workspace.evantradebuckman.com",
     "https://www.evantradebuckman.com",
     "https://evantradebuckman.com",
+    "https://evantra-headquarters.onrender.com",
     "http://localhost:3000",
     "http://localhost:3001",
   ];

@@ -8,6 +8,11 @@ import {
   HttpStatus,
 } from "../HttpStatus";
 
+import {
+  isIpLiteral,
+  trustedHosts,
+} from "../security/TrustedHosts";
+
 /**
  * Rejects requests whose Host header
  * is not one the service answers for.
@@ -26,6 +31,12 @@ import {
  * IP literals and localhost are allowed
  * so health probes and direct container
  * health checks keep working.
+ *
+ * The allow-list itself lives in
+ * security/TrustedHosts so host validation
+ * and CORS cannot drift apart again — when
+ * they did, the API host production is
+ * served on was refused on every request.
  */
 export function HostValidationMiddleware(
   request: Request,
@@ -33,19 +44,7 @@ export function HostValidationMiddleware(
   next: NextFunction,
 ): void {
 
-  const allowed = allowedHosts();
-
-  /*
-   * No allow-list configured means the
-   * caller has not told us its public
-   * hostnames. Do not break the service
-   * in that case; the rest of the header
-   * hardening still applies.
-   */
-  if (allowed.length === 0) {
-    next();
-    return;
-  }
+  const allowed = trustedHosts();
 
   const host =
     ((request.headers.host ?? "").split(":")[0] ?? "")
@@ -101,78 +100,4 @@ function reject(response: Response): void {
 
 }
 
-function isIpLiteral(host: string): boolean {
 
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
-    return true;
-  }
-
-  return /^[0-9a-f:.]+$/i.test(host) && host.includes(":");
-
-}
-
-/**
- * Reads the allow-list from the
- * environment.
- *
- * EVANTRA_ALLOWED_HOSTS is a
- * comma-separated list of hostnames.
- * When it is unset we derive the hosts
- * from the origins and URLs the service
- * is already configured with, so a
- * correctly configured deployment needs
- * no extra variable.
- */
-function allowedHosts(): string[] {
-
-  const configured =
-    process.env.EVANTRA_ALLOWED_HOSTS
-      ?.split(",")
-      .map((value) => value.trim().toLowerCase())
-      .filter(Boolean);
-
-  if (configured?.length) {
-    return configured;
-  }
-
-  const derived: string[] = [];
-
-  const sources = [
-    process.env.EVANTRA_ALLOWED_ORIGINS,
-    process.env.EVANTRA_IDENTITY_WEB_URL,
-  ];
-
-  for (const source of sources) {
-
-    if (!source) {
-      continue;
-    }
-
-    for (const entry of source.split(",")) {
-
-      const value = entry.trim();
-
-      if (!value) {
-        continue;
-      }
-
-      try {
-        derived.push(
-          new URL(
-            value.includes("://")
-              ? value
-              : `https://${value}`,
-          ).hostname.toLowerCase(),
-        );
-      } catch {
-        // Ignore malformed configuration rather than
-        // refusing every request.
-      }
-
-    }
-
-  }
-
-  return Array.from(new Set(derived));
-
-}
