@@ -15,7 +15,7 @@ const sections = [
           These Terms of Use govern your access to and use of websites,
           software, applications, platforms, APIs, identity services, and
           other digital services made available by Evantra De-Buckman Ventures
-          ("Evantra", "we", "us", or "our").
+          (&quot;Evantra&quot;, &quot;we&quot;, &quot;us&quot;, or &quot;our&quot;).
         </p>
         <p>
           By accessing or using an Evantra service, you agree to comply with
@@ -259,7 +259,7 @@ const sections = [
       <>
         <p>
           These Terms are intended to be governed by the laws applicable to
-          Evantra's operations and the relevant service, subject to any
+          Evantra&apos;s operations and the relevant service, subject to any
           mandatory rights and protections that apply to you.
         </p>
         <p>
@@ -279,6 +279,30 @@ const sections = [
         </p>
         <p>
           Evantra De-Buckman Ventures operates from Ghana.
+        </p>
+      </>
+    ),
+  },
+  {
+    title: "16. Orders and Payments",
+    content: (
+      <>
+        <p>
+          Before you place an order, the relevant checkout, written offer, or
+          service agreement will describe the product or service, price and
+          currency, included deliverables, and any applicable recurring
+          billing terms.
+        </p>
+        <p>
+          Digital delivery, cancellations, and refund requests are explained in
+          the Evantra Delivery, Cancellations &amp; Refunds Policy. Any
+          purchase-specific terms will be provided before payment and form
+          part of the agreement for that order.
+        </p>
+        <p>
+          You must use only an official Evantra checkout or invoice. Evantra
+          will not request your full card number, security code, password, or
+          one-time authentication code by email or social media.
         </p>
       </>
     ),
@@ -311,7 +335,7 @@ export default function TermsPage() {
           </p>
 
           <p className="mt-5 text-sm text-white/35">
-            Last updated: August 16, 2026
+            Last updated: December 4, 2026
           </p>
         </header>
 
@@ -336,6 +360,9 @@ export default function TermsPage() {
           <div className="flex flex-wrap gap-x-6 gap-y-3">
             <Link href="/privacy" className="hover:text-white">
               Privacy Policy
+            </Link>
+            <Link href="/delivery-returns" className="hover:text-white">
+              Delivery &amp; Refunds
             </Link>
             <Link href="/companies/cybersecurity" className="hover:text-white">
               Security

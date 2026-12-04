@@ -23,7 +23,10 @@ headquarters app's local environment and Vercel project. The sender defaults to
 `Evantra Website <website@evantradebuckman.com>`; override it with
 `EVANTRA_EMAIL_FROM` if the verified sender address differs. Submissions go to
 `info@evantradebuckman.com` by default; set `CONTACT_TO_EMAIL` to route them to
-another monitored mailbox.
+another monitored inbox. The visitor's email is set as the reply-to address so
+the team can respond directly. The Contact page also provides a `mailto:` link
+to the public inbox as a fallback to the form. Ensure that inbox is configured
+to receive mail independently of Resend's sending-domain verification.
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 

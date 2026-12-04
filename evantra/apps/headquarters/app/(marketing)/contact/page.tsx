@@ -15,6 +15,7 @@ import {
   GlobalFooter,
 } from "@/components/layout";
 import ContactForm from "@/components/contact/ContactForm";
+import { siteConfig } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Contact Evantra | Evantra De-Buckman Ventures",
@@ -161,6 +162,21 @@ export default function ContactPage() {
                 to accomplish, where you are today and how you think
                 Evantra could contribute.
               </p>
+
+              <div className="mt-8 rounded-2xl border border-[#10182c]/10 bg-[#f8f9fb] p-5 sm:p-6">
+                <p className="text-sm font-semibold">Email Evantra directly</p>
+                <a
+                  href={`mailto:${siteConfig.email}`}
+                  className="mt-2 inline-block break-all text-base font-medium text-[#0b4f71] underline underline-offset-4"
+                >
+                  {siteConfig.email}
+                </a>
+                <p className="mt-3 text-sm leading-6 text-[#53627b]">
+                  Contact-form messages are sent to Evantra&apos;s inbox. We use
+                  the email address you provide so the team can reply directly.
+                  If the form is unavailable, email us here.
+                </p>
+              </div>
 
               <div className="mt-10 space-y-5">
                 <div className="flex gap-4">

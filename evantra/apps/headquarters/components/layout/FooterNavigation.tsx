@@ -29,6 +29,11 @@ const groups = [
       ["Identity", "/identity"],
       ["Contact", "/contact"],
       ["Media", "/resources#media"],
+      ["FAQs", "/faq"],
+      ["Delivery & refunds", "/delivery-returns"],
+      ["Customer feedback", "/customer-feedback"],
+      ["Terms of Use", "/terms"],
+      ["Privacy Policy", "/privacy"],
     ],
   },
   {

@@ -116,7 +116,7 @@ const jsonLd = {
       "@type": "Corporation",
       "@id": "https://evantradebuckman.com/#organization",
       name: "Evantra",
-      legalName: "Evantra",
+      legalName: "Evantra De-Buckman Ventures",
       url: "https://evantradebuckman.com",
       logo: {
         "@type": "ImageObject",

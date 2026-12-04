@@ -24,7 +24,7 @@ const principles = [
     eyebrow: "SECURITY",
     title: "Trust by Design",
     description:
-      "Security, privacy, resilience and responsible technology are considered from the beginningâ€”not added after the system is built.",
+      "Security, privacy, resilience and responsible technology are considered from the beginning - not added after the system is built.",
   },
   {
     icon: Users,
@@ -109,7 +109,7 @@ export default function AboutPage() {
               <p className="mt-8 max-w-3xl text-lg leading-8 text-white/65 md:text-xl md:leading-9">
                 Evantra De-Buckman Ventures is building a technology
                 enterprise around engineering, research, innovation and
-                responsible digital systemsâ€”creating solutions designed
+                responsible digital systems - creating solutions designed
                 to make complex technology useful, secure and human-centered.
               </p>
             </div>
@@ -410,7 +410,7 @@ export default function AboutPage() {
 
             <p className="mx-auto mt-8 max-w-3xl text-lg leading-8 text-[#60708a]">
               We envision a future where complex technology serves society
-              transparently, sustainably and ethicallyâ€”and where engineering
+              transparently, sustainably and ethically - and where engineering
               becomes a practical force for improving the way people live,
               work and build.
             </p>
@@ -428,8 +428,8 @@ export default function AboutPage() {
             </p>
 
             <blockquote className="mt-7 text-3xl font-medium leading-tight tracking-tight text-[#111a2f] md:text-5xl">
-              â€œDo not make a decision that you will regret if not now,
-              in the future. Do the right thing even if it is difficult.â€
+              &quot;Do not make a decision that you will regret if not now,
+              in the future. Do the right thing even if it is difficult.&quot;
             </blockquote>
 
             <p className="mt-7 max-w-2xl leading-7 text-[#60708a]">

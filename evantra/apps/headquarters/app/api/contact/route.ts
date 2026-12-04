@@ -4,12 +4,14 @@ const inquiryTypes = new Set([
   "business",
   "technology",
   "research",
+  "feedback",
   "general",
 ]);
 const inquiryLabels: Record<string, string> = {
   business: "Business & Partnerships",
   technology: "Technology & Engineering",
   research: "Research & Innovation",
+  feedback: "Customer Feedback",
   general: "General Inquiry",
 };
 
@@ -78,7 +80,7 @@ export async function POST(request: Request) {
   const from =
     process.env.EVANTRA_EMAIL_FROM?.trim() ||
     "Evantra Website <website@evantradebuckman.com>";
-  const to = process.env.CONTACT_TO_EMAIL ?? siteConfig.email;
+  const to = process.env.CONTACT_TO_EMAIL?.trim() || siteConfig.email;
   const fullName = `${firstName} ${lastName}`;
   const inquiryLabel = inquiryLabels[inquiryType];
 

@@ -89,6 +89,7 @@ export default function ContactForm() {
           <option value="business">Business &amp; Partnerships</option>
           <option value="technology">Technology &amp; Engineering</option>
           <option value="research">Research &amp; Innovation</option>
+          <option value="feedback">Customer Feedback</option>
           <option value="general">General Inquiry</option>
         </select>
       </div>
