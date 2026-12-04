@@ -115,13 +115,13 @@ export default function HomePage() {
         <GlobalImpactSection />
 
         <section className="border-y border-[#10182c]/10 bg-[#f8f9fb] px-6 py-20 sm:px-10 lg:px-16 lg:py-24">
-          <div className="mx-auto grid max-w-7xl gap-8 md:grid-cols-[1fr_auto] md:items-center">
+          <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-12">
             <div className="max-w-3xl">
               <p className="text-xs font-medium uppercase tracking-[0.25em] text-[#d99e20]">
                 Customer Feedback
               </p>
               <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-4xl">
-                Trust is earned through real experiences.
+                Real words from someone we helped.
               </h2>
               <p className="mt-4 text-base leading-7 text-[#53627b]">
                 Our work is grounded in understanding the need, keeping
@@ -129,13 +129,25 @@ export default function HomePage() {
                 We publish customer comments only when they are genuine and the
                 customer has approved their use.
               </p>
+              <Link
+                href="/customer-feedback"
+                className="mt-6 inline-flex items-center justify-center rounded-full border border-[#10182c]/15 px-6 py-3.5 text-sm font-semibold text-[#10182c] transition hover:border-[#e6b24a] hover:bg-white"
+              >
+                More customer feedback
+              </Link>
             </div>
-            <Link
-              href="/customer-feedback"
-              className="inline-flex w-fit items-center justify-center rounded-full border border-[#10182c]/15 px-6 py-3.5 text-sm font-semibold text-[#10182c] transition hover:border-[#e6b24a] hover:bg-white"
-            >
-              Customer feedback
-            </Link>
+
+            <figure className="rounded-3xl border border-[#10182c]/10 bg-white p-6 shadow-sm sm:p-8">
+              <blockquote className="text-lg leading-8 text-[#27344a] sm:text-xl">
+                &ldquo;Small but mighty. You made it possible for us to publish
+                our first website. We truly appreciate your guidance, advice,
+                and direction. Thank you so much.&rdquo;
+              </blockquote>
+              <figcaption className="mt-6 border-t border-[#10182c]/10 pt-5">
+                <p className="font-semibold text-[#10182c]">Ann Mensah</p>
+                <p className="mt-1 text-sm text-[#53627b]">Smart Student Act</p>
+              </figcaption>
+            </figure>
           </div>
         </section>
 

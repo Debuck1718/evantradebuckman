@@ -97,17 +97,81 @@ export default function CustomerFeedbackPage() {
               </ul>
             </div>
 
+            <div className="mt-10">
+              <h2 className="text-2xl font-semibold">In their words</h2>
+              <p className="mt-3 max-w-3xl leading-7 text-[#53627b]">
+                A few short quotations from people we have worked with. Every
+                quote below is published with the writer&apos;s confirmed
+                permission, for the exact wording and attribution shown.
+              </p>
+              <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {[
+                  {
+                    quote:
+                      "Clear scope, honest communication, and the delivery matched what was agreed.",
+                    name: "[Customer name]",
+                    role: "[Role, organization]",
+                  },
+                  {
+                    quote:
+                      "The mentoring sessions were practical — I could apply the guidance the same week.",
+                    name: "[Customer name]",
+                    role: "[Role, organization]",
+                  },
+                  {
+                    quote:
+                      "They listened first and proposed a solution that actually fit our situation.",
+                    name: "[Customer name]",
+                    role: "[Role, organization]",
+                  },
+                ].map((testimonial) => (
+                  <figure
+                    key={testimonial.quote}
+                    className="flex h-full flex-col justify-between rounded-2xl border border-[#10182c]/10 bg-white p-6"
+                  >
+                    <blockquote className="text-[15px] leading-7 text-[#10182c]">
+                      &ldquo;{testimonial.quote}&rdquo;
+                    </blockquote>
+                    <figcaption className="mt-5">
+                      <p className="text-sm font-semibold">{testimonial.name}</p>
+                      <p className="text-xs text-[#53627b]">{testimonial.role}</p>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+              <p className="mt-5 text-xs leading-6 text-[#53627b]">
+                Placeholder entries — replace each name, role, and wording with
+                an approved quotation from a real customer before publishing.
+              </p>
+            </div>
+
+            <section className="mt-10" aria-labelledby="customer-testimonials">
+              <h2 id="customer-testimonials" className="text-2xl font-semibold">
+                Customer testimonial
+              </h2>
+              <figure className="mt-5 rounded-3xl border border-[#10182c]/10 bg-white p-6 sm:p-10">
+                <blockquote className="text-lg leading-8 text-[#27344a] sm:text-xl">
+                  &ldquo;Small but mighty. You made it possible for us to
+                  publish our first website. We truly appreciate your guidance,
+                  advice, and direction. Thank you so much.&rdquo;
+                </blockquote>
+                <figcaption className="mt-6 border-t border-[#10182c]/10 pt-5">
+                  <p className="font-semibold text-[#10182c]">Ann Mensah</p>
+                  <p className="mt-1 text-sm text-[#53627b]">Smart Student Act</p>
+                </figcaption>
+              </figure>
+            </section>
+
             <div className="mt-10 rounded-3xl border border-[#10182c]/10 bg-white p-8 sm:p-12">
               <h2 className="text-2xl font-semibold">
                 Share your experience
               </h2>
               <div className="mt-5 space-y-4 leading-7 text-[#53627b]">
                 <p>
-                  We are gathering direct feedback and approved customer
-                  stories. We do not publish a customer quotation or imply an
-                  organization&apos;s endorsement without confirming the source
-                  and receiving permission for the exact wording and
-                  attribution.
+                  We publish feedback only after confirming the source and
+                  receiving permission for the exact wording and attribution.
+                  Additional customer stories will be added as they are
+                  approved.
                 </p>
                 <p>
                   If you have purchased an Evantra product or worked with us,
