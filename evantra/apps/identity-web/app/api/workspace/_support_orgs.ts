@@ -126,24 +126,6 @@ export async function ensurePlatformOrganization(): Promise<string> {
   return afterRace.rows[0].id;
 }
 
-/**
- * Platform membership is granted by inviting the account
- * into the Evantra Team organization (same invite flow as
- * any other organization). There is no env-based backdoor.
- */
-export async function isPlatformOperator(accountId: string): Promise<boolean> {
-  const result = await supportDatabase.query<{ exists: boolean }>(
-    `SELECT EXISTS (
-       SELECT 1
-       FROM workspace.organization_members AS m
-       JOIN workspace.organizations AS o ON o.id = m.organization_id
-       WHERE o.slug = $1 AND m.account_id = $2
-     ) AS exists`,
-    [PLATFORM_ORG_SLUG, accountId],
-  );
-  return result.rows[0]?.exists === true;
-}
-
 /* ============================================================
    Support requests
    ============================================================ */
@@ -158,28 +140,28 @@ export async function createSupportRequest(
   },
 ): Promise<SupportRequest> {
   const workspaceId = await workspaceIdFor(accountId);
+  const platformOrgId = await ensurePlatformOrganization();
   const result = await supportDatabase.query<{
     id: string; category: string; subject: string; message: string;
     status: SupportStatus; admin_reply: string | null; created_at: Date;
   }>(
-    `INSERT INTO workspace.support_requests
-       (workspace_id, account_id, contact_email, category, subject, message)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING id, category, subject, message, status, admin_reply, created_at`,
-    [workspaceId, accountId, input.contactEmail, input.category, input.subject, input.message],
+    `WITH created AS (
+       INSERT INTO workspace.support_requests
+         (workspace_id, account_id, contact_email, category, subject, message)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, category, subject, message, status, admin_reply, created_at
+     ), notified AS (
+       INSERT INTO workspace.notifications (account_id, type, title, body, link)
+       SELECT m.account_id, 'support.request.created', 'New support request',
+              created.subject, '/admin/requests'
+       FROM workspace.organization_members AS m CROSS JOIN created
+       WHERE m.organization_id = $7 AND m.role IN ('OWNER', 'ADMIN') AND m.account_id <> $2
+     )
+     SELECT * FROM created`,
+    [workspaceId, accountId, input.contactEmail, input.category, input.subject, input.message, platformOrgId],
   );
 
   const row = result.rows[0];
-
-  // Notify every platform operator that a new request arrived.
-  const platformOrgId = await ensurePlatformOrganization();
-  await notifyOrganization(platformOrgId, {
-    type: "support.request.created",
-    title: "New support request",
-    body: `${input.subject}`,
-    link: "/admin/requests",
-    exceptAccountId: accountId,
-  });
 
   return {
     id: row.id,
@@ -250,24 +232,25 @@ export async function resolveSupportRequest(
   adminReply?: string,
 ): Promise<void> {
   const result = await supportDatabase.query<{ account_id: string }>(
-    `UPDATE workspace.support_requests
-     SET status = $1, admin_reply = COALESCE($2, admin_reply),
-         resolved_at = CASE WHEN $1 IN ('RESOLVED','DISMISSED') THEN NOW() ELSE NULL END,
-         resolved_by = $3, updated_at = NOW()
-     WHERE id = $4
-     RETURNING account_id`,
-    [status, adminReply ?? null, adminAccountId, id],
+    `WITH updated AS (
+       UPDATE workspace.support_requests
+       SET status = $1, admin_reply = COALESCE($2, admin_reply),
+           resolved_at = CASE WHEN $1 IN ('RESOLVED','DISMISSED') THEN NOW() ELSE NULL END,
+           resolved_by = $3, updated_at = NOW()
+       WHERE id = $4
+       RETURNING account_id
+     ), notified AS (
+       INSERT INTO workspace.notifications (account_id, type, title, body, link)
+       SELECT account_id, $5, $6, $2, '/workspace/support' FROM updated
+     )
+     SELECT account_id FROM updated`,
+    [status, adminReply ?? null, adminAccountId, id,
+      `support.request.${status.toLowerCase()}`,
+      `Support request ${status.toLowerCase().replace("_", " ")}`],
   );
 
   if (!result.rows[0]) throw new Error("Support request not found.");
 
-  await notify({
-    accountId: result.rows[0].account_id,
-    type: `support.request.${status.toLowerCase()}`,
-    title: `Support request ${status.toLowerCase().replace("_", " ")}`,
-    body: adminReply ?? undefined,
-    link: "/workspace/support",
-  });
 }
 
 /* ============================================================
@@ -547,6 +530,7 @@ export interface InboundEmail {
   toEmail: string;
   subject: string | null;
   bodyText: string | null;
+  replyTo: string | null;
   receivedAt: string;
   readAt: string | null;
 }
@@ -554,10 +538,10 @@ export interface InboundEmail {
 export async function listInboundEmails(): Promise<InboundEmail[]> {
   const result = await supportDatabase.query<{
     id: string; message_id: string | null; from_email: string; from_name: string | null;
-    to_email: string; subject: string | null; body_text: string | null;
+    to_email: string; subject: string | null; body_text: string | null; reply_to: string | null;
     received_at: Date; read_at: Date | null;
   }>(
-    `SELECT id, message_id, from_email, from_name, to_email, subject, body_text, received_at, read_at
+    `SELECT id, message_id, from_email, from_name, to_email, subject, body_text, reply_to, received_at, read_at
      FROM workspace.inbound_emails
      ORDER BY received_at DESC
      LIMIT 200`,
@@ -571,6 +555,7 @@ export async function listInboundEmails(): Promise<InboundEmail[]> {
     toEmail: row.to_email,
     subject: row.subject,
     bodyText: row.body_text,
+    replyTo: row.reply_to,
     receivedAt: row.received_at.toISOString(),
     readAt: row.read_at?.toISOString() ?? null,
   }));

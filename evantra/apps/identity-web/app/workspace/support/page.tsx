@@ -37,17 +37,18 @@ export default function SupportPage() {
   const [loadingRequests, setLoadingRequests] = useState(true);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState("");
+  const [listError, setListError] = useState("");
 
-  async function loadRequests() {
-    try {
-      const response = await fetch("/api/workspace/support", { cache: "no-store" });
-      if (response.ok) {
+  function loadRequests() {
+    return fetch("/api/workspace/support", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Unable to load support requests.");
         const payload = await response.json();
         setRequests(payload.requests ?? []);
-      }
-    } finally {
-      setLoadingRequests(false);
-    }
+        setListError("");
+      })
+      .catch(() => setListError("Unable to load support requests. Please try again."))
+      .finally(() => setLoadingRequests(false));
   }
 
   useEffect(() => {
@@ -207,6 +208,13 @@ export default function SupportPage() {
 
           {loadingRequests ? (
             <p className="mt-6 text-sm text-white/40">Loading...</p>
+          ) : listError ? (
+            <div className="mt-6 text-sm text-red-300" role="alert">
+              <p>{listError}</p>
+              <button type="button" onClick={() => void loadRequests()} className="mt-3 underline">
+                Try again
+              </button>
+            </div>
           ) : requests.length === 0 ? (
             <div className="mt-6 rounded-xl border border-white/10 bg-white/[0.02] p-6 text-center">
               <Inbox size={28} className="mx-auto text-white/25" />

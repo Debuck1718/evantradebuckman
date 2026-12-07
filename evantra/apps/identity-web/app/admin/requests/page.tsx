@@ -31,20 +31,19 @@ export default function AdminRequestsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
-  async function load() {
-    try {
-      const response = await fetch("/api/admin/support", { cache: "no-store" });
-      if (response.status === 403) {
-        setForbidden(true);
-        return;
-      }
-      if (response.ok) {
+  function load() {
+    return fetch("/api/admin/support", { cache: "no-store" })
+      .then(async (response) => {
+        if (response.status === 403) {
+          setForbidden(true);
+          return;
+        }
+        if (!response.ok) throw new Error("Unable to load support requests.");
         const payload = await response.json();
         setRequests(payload.requests ?? []);
-      }
-    } finally {
-      setLoading(false);
-    }
+      })
+      .catch(() => setError("Unable to load support requests. Please try again."))
+      .finally(() => setLoading(false));
   }
 
   useEffect(() => {
@@ -94,12 +93,11 @@ export default function AdminRequestsPage() {
           Restricted
         </p>
         <h1 className="mt-4 text-2xl font-semibold text-white">
-          Evantra Team membership required
+          Evantra Team admin access required
         </h1>
         <p className="mt-3 text-sm leading-6 text-white/50">
-          This console is only available to members of the Evantra Team
-          organization. If you should have access, ask a platform operator
-          to invite your Evantra ID.
+          This console is only available to owners and admins of the Evantra
+          Team organization.
         </p>
       </main>
     );
@@ -126,7 +124,7 @@ export default function AdminRequestsPage() {
         </div>
       )}
 
-      {requests.length === 0 ? (
+      {requests.length === 0 && !error ? (
         <div className="rounded-2xl border-white/10 bg-white/[0.03] p-10 text-center">
           <Inbox size={32} className="mx-auto text-white/25" />
           <p className="mt-4 text-sm text-white/40">No support requests yet.</p>

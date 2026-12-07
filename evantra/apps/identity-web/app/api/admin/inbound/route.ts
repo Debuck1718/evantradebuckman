@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
-import { requireAuthenticatedAccount } from "../../workspace/_store";
+import { requireAuthenticatedAccount, workspaceErrorResponse } from "../../workspace/_store";
+import { hasPlatformPermission } from "../../workspace/_kernel_orgs";
 import {
-  isPlatformOperator,
   listInboundEmails,
   markInboundEmailRead,
 } from "../../workspace/_support_orgs";
@@ -12,9 +12,9 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
     const accountId = await requireAuthenticatedAccount(request);
 
-    if (!(await isPlatformOperator(accountId))) {
+    if (!(await hasPlatformPermission(accountId, "admin:mail"))) {
       return NextResponse.json(
-        { error: "Evantra Team membership is required." },
+        { error: "Evantra Team admin access is required." },
         { status: 403 },
       );
     }
@@ -22,11 +22,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const emails = await listInboundEmails();
     return NextResponse.json({ emails });
   } catch (error) {
-    const status = error instanceof Error && "status" in error ? 401 : 400;
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to load inbound emails." },
-      { status },
-    );
+    return workspaceErrorResponse(error, "Unable to load inbound emails.");
   }
 }
 
@@ -41,9 +37,9 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
 
     const accountId = await requireAuthenticatedAccount(request);
 
-    if (!(await isPlatformOperator(accountId))) {
+    if (!(await hasPlatformPermission(accountId, "admin:mail"))) {
       return NextResponse.json(
-        { error: "Evantra Team membership is required." },
+        { error: "Evantra Team admin access is required." },
         { status: 403 },
       );
     }
@@ -51,10 +47,6 @@ export async function PATCH(request: NextRequest): Promise<NextResponse> {
     await markInboundEmailRead(body.id);
     return NextResponse.json({ ok: true });
   } catch (error) {
-    const status = error instanceof Error && "status" in error ? 401 : 400;
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Unable to update the email." },
-      { status },
-    );
+    return workspaceErrorResponse(error, "Unable to update the email.");
   }
 }

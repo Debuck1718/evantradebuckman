@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { Mail, MailOpen, Loader2 } from "lucide-react";
 
@@ -12,6 +12,7 @@ interface InboundEmail {
   toEmail: string;
   subject: string | null;
   bodyText: string | null;
+  replyTo: string | null;
   receivedAt: string;
   readAt: string | null;
 }
@@ -23,35 +24,41 @@ export default function AdminInboundPage() {
   const [error, setError] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-
-  async function load() {
-    try {
-      const response = await fetch("/api/admin/inbound", { cache: "no-store" });
-      if (response.status === 403) {
-        setForbidden(true);
-        return;
-      }
-      if (response.ok) {
-        const payload = await response.json();
-        setEmails(payload.emails ?? []);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [reply, setReply] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const replyAttempt = useRef<{ id: string; message: string; requestId: string } | null>(null);
 
   useEffect(() => {
-    load();
+    let active = true;
+    fetch("/api/admin/inbound", { cache: "no-store" })
+      .then(async (response) => {
+        if (response.status === 403) {
+          if (active) setForbidden(true);
+          return;
+        }
+        if (!response.ok) throw new Error("Unable to load inbound emails.");
+        const payload = await response.json();
+        if (active) setEmails(payload.emails ?? []);
+      })
+      .catch(() => {
+        if (active) setError("Unable to load inbound emails.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   async function markRead(id: string) {
     setBusyId(id);
     try {
-      await fetch("/api/admin/inbound", {
+      const response = await fetch("/api/admin/inbound", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
       });
+      if (!response.ok) throw new Error("Unable to mark as read.");
       setEmails((current) =>
         current.map((email) =>
           email.id === id
@@ -63,6 +70,38 @@ export default function AdminInboundPage() {
       setError(err instanceof Error ? err.message : "Unable to mark as read.");
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function sendReply(event: FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    const message = reply.trim();
+    if (!message || sending) return;
+
+    if (!replyAttempt.current || replyAttempt.current.id !== id || replyAttempt.current.message !== message) {
+      replyAttempt.current = { id, message, requestId: crypto.randomUUID() };
+    }
+
+    setError("");
+    setSent(false);
+    setSending(true);
+    try {
+      const response = await fetch("/api/admin/inbound/reply", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(replyAttempt.current),
+      });
+      if (!response.ok) {
+        const payload = await response.json();
+        throw new Error(payload.error ?? "Unable to send the reply.");
+      }
+      setReply("");
+      replyAttempt.current = null;
+      setSent(true);
+    } catch (err) {
+      setError(`${err instanceof Error ? err.message : "Unable to send the reply."} If delivery is uncertain, retry the same draft before editing it.`);
+    } finally {
+      setSending(false);
     }
   }
 
@@ -81,11 +120,11 @@ export default function AdminInboundPage() {
           Restricted
         </p>
         <h1 className="mt-4 text-2xl font-semibold text-white">
-          Evantra Team membership required
+          Evantra Team admin access required
         </h1>
         <p className="mt-3 text-sm leading-6 text-white/50">
-          The inbound inbox is only available to members of the Evantra Team
-          organization.
+          The inbound inbox is only available to owners and admins of the
+          Evantra Team organization.
         </p>
       </main>
     );
@@ -116,7 +155,7 @@ export default function AdminInboundPage() {
         </div>
       )}
 
-      {emails.length === 0 ? (
+      {emails.length === 0 && !error ? (
         <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-10 text-center">
           <Mail size={32} className="mx-auto text-white/25" />
           <p className="mt-4 text-sm text-white/40">No inbound emails yet.</p>
@@ -137,13 +176,17 @@ export default function AdminInboundPage() {
               >
                 <button
                   type="button"
+                  disabled={sending}
                   onClick={() => {
                     setOpenId(isOpen ? null : email.id);
+                    setReply("");
+                    setSent(false);
+                    setError("");
                     if (!email.readAt) {
                       void markRead(email.id);
                     }
                   }}
-                  className="flex w-full items-start justify-between gap-4 text-left"
+                  className="flex w-full items-start justify-between gap-4 text-left disabled:opacity-60"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-base font-semibold text-white">
@@ -169,8 +212,27 @@ export default function AdminInboundPage() {
                 </button>
 
                 {isOpen && (
-                  <div className="mt-4 whitespace-pre-wrap border-t border-white/10 pt-4 text-sm leading-6 text-white/70">
-                    {email.bodyText ?? "(no plain text body)"}
+                  <div className="mt-4 border-t border-white/10 pt-4 text-sm leading-6 text-white/70">
+                    <p className="whitespace-pre-wrap">{email.bodyText ?? "(no plain text body)"}</p>
+                    <form onSubmit={(event) => void sendReply(event, email.id)} className="mt-5 space-y-3">
+                      <label htmlFor={`reply-${email.id}`} className="block text-white/60">
+                        Reply to {email.replyTo || email.fromEmail}
+                      </label>
+                      <textarea
+                        id={`reply-${email.id}`}
+                        value={reply}
+                        onChange={(event) => setReply(event.target.value)}
+                        required
+                        maxLength={20000}
+                        rows={4}
+                        disabled={sending}
+                        className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none focus:border-[#e6b24a]/50"
+                      />
+                      <button type="submit" disabled={sending} className="rounded-xl bg-[#e6b24a] px-4 py-2 font-semibold text-[#06131f] disabled:opacity-60">
+                        {sending ? "Sending..." : "Send reply"}
+                      </button>
+                      {sent && <p className="text-emerald-300">Reply accepted for delivery.</p>}
+                    </form>
                   </div>
                 )}
               </li>

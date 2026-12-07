@@ -1,11 +1,17 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 
 import {
   supportDatabase,
 } from "../../../workspace/_support_db";
 
+const receivedEmailSchema = z.object({
+  text: z.string().nullable(),
+  html: z.string().nullable(),
+  reply_to: z.array(z.string()).nullable().optional(),
+});
 
 function verifySvixSignature(
   id: string,
@@ -24,29 +30,26 @@ function verifySvixSignature(
   const parts = signatureHeader.split(" ").filter(Boolean);
 
   const secretKey = secret.replace(/^whsec_/, "");
+  const timestampSeconds = Number(timestamp);
+  if (!/^\d+$/.test(timestamp) || !Number.isSafeInteger(timestampSeconds) ||
+      Math.abs(Math.floor(Date.now() / 1000) - timestampSeconds) > 300) {
+    return false;
+  }
 
-  const expected = parts.map((version) =>
-    createHmac("sha256", Buffer.from(secretKey, "base64"))
-      .update(`${id}.${timestamp}.${payload}`)
-      .digest("base64"),
-  );
+  const expectedSignature = createHmac("sha256", Buffer.from(secretKey, "base64"))
+    .update(`${id}.${timestamp}.${payload}`)
+    .digest("base64");
 
-  return expected.some((expectedSignature) =>
-    parts.some((part) => {
-      const given = part.split(",")[1];
+  return parts.some((part) => {
+    const [version, given] = part.split(",");
 
-      if (!given) return false;
+    if (version !== "v1" || !given) return false;
 
-      try {
-        return timingSafeEqual(
-          Buffer.from(given),
-          Buffer.from(expectedSignature),
-        );
-      } catch {
-        return false;
-      }
-    }),
-  );
+    const givenBuffer = Buffer.from(given);
+    const expectedBuffer = Buffer.from(expectedSignature);
+    return givenBuffer.length === expectedBuffer.length &&
+      timingSafeEqual(givenBuffer, expectedBuffer);
+  });
 }
 
 /**
@@ -80,19 +83,37 @@ export async function POST(
     const event = JSON.parse(rawBody) as {
       type?: string;
       data?: {
+        email_id?: string;
         message_id?: string;
         from?: string;
         to?: string | string[];
         subject?: string;
-        text?: string;
-        html?: string;
         created_at?: string;
       };
     };
 
-    if (event.type !== "email.received" || !event.data) {
+    if (event.type !== "email.received") {
       return NextResponse.json({ received: true });
     }
+
+    if (!event.data || !event.data.email_id || typeof event.data.email_id !== "string") {
+      throw new Error("Received email webhook is missing email_id.");
+    }
+
+    const apiKey = process.env.RESEND_API_KEY?.trim();
+    if (!apiKey) {
+      throw new Error("RESEND_API_KEY is not set for received email retrieval.");
+    }
+
+    const emailResponse = await fetch(
+      `https://api.resend.com/emails/receiving/${encodeURIComponent(event.data.email_id)}?html_format=cid`,
+      { headers: { Authorization: `Bearer ${apiKey}` }, cache: "no-store" },
+    );
+    if (!emailResponse.ok) {
+      throw new Error(`Received email retrieval failed with status ${emailResponse.status}.`);
+    }
+
+    const email = receivedEmailSchema.parse(await emailResponse.json());
 
     const fromMatch =
       /^"?([^"]*)"?\s*<([^>]+)>$/.exec(event.data.from ?? "") ?? null;
@@ -110,17 +131,20 @@ export async function POST(
 
     await supportDatabase.query(
       `INSERT INTO workspace.inbound_emails
-         (message_id, from_email, from_name, to_email, subject, body_text, body_html, received_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, NOW()))`,
+         (message_id, from_email, from_name, to_email, subject, body_text, body_html, received_at, reply_to, resend_email_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8, NOW()), $9, $10)
+       ON CONFLICT (resend_email_id) DO NOTHING`,
       [
         event.data.message_id ?? null,
         fromEmail,
         fromName,
         toEmail,
         event.data.subject ?? null,
-        event.data.text ?? null,
-        event.data.html ?? null,
+        email.text,
+        email.html,
         event.data.created_at ?? null,
+        email.reply_to?.[0] ?? null,
+        event.data.email_id,
       ],
     );
 

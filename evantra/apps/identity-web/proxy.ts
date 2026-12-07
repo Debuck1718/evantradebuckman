@@ -40,7 +40,10 @@ function hasPrefix(pathname: string, prefixes: string[]): boolean {
 }
 
 function isWorkspacePath(pathname: string): boolean {
-  return hasPrefix(pathname, WORKSPACE_PATH_PREFIXES);
+  return (
+    hasPrefix(pathname, WORKSPACE_PATH_PREFIXES) ||
+    pathname === "/api/webhooks/resend/inbound"
+  );
 }
 
 function isPublicAsset(pathname: string): boolean {
