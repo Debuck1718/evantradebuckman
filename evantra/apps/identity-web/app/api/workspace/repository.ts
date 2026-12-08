@@ -12,12 +12,15 @@ import {
   type PromiseStatus,
   type WorkspacePromise,
 } from "../../workspace/lib/intelligence";
+import { VAULT_FILE_CHUNK_BYTES, VAULT_FILE_QUOTA_BYTES } from "../../workspace/lib/vault-files";
 
 import { getWorkspacePool } from "./_database";
 import { ensurePersonalWorkspace } from "./provisioning";
 import {
   decryptVaultPayload,
+  decryptVaultBytes,
   encryptVaultPayload,
+  encryptVaultBytes,
 } from "./_vault-crypto";
 import { resolveInsightWithProviders } from "./_ai-providers";
 
@@ -682,10 +685,12 @@ interface VaultRow {
   id: string;
   category: string;
   title: string;
-  encrypted_payload: string;
+  encrypted_payload: string | null;
   iv: string;
   auth_tag: string;
   key_version: number;
+  file_name: string | null;
+  file_size: number | null;
   tags: string[];
   is_favorite: boolean;
   created_at: Date;
@@ -708,7 +713,9 @@ export interface VaultItem {
   category: VaultCategory;
   title: string;
   /** Decrypted body. Only ever returned to the owning account. */
-  content: string;
+  content: string | null;
+  fileName: string | null;
+  fileSize: number | null;
   tags: string[];
   isFavorite: boolean;
   createdAt: Date;
@@ -720,12 +727,14 @@ function mapVaultItem(row: VaultRow): VaultItem {
     id: row.id,
     category: row.category as VaultCategory,
     title: row.title,
-    content: decryptVaultPayload({
-      ciphertext: row.encrypted_payload,
+    content: row.file_name === null ? decryptVaultPayload({
+      ciphertext: row.encrypted_payload!,
       iv: row.iv,
       authTag: row.auth_tag,
       keyVersion: row.key_version,
-    }),
+    }) : null,
+    fileName: row.file_name,
+    fileSize: row.file_size,
     tags: row.tags ?? [],
     isFavorite: row.is_favorite,
     createdAt: row.created_at,
@@ -738,10 +747,11 @@ export async function listVaultItems(accountId: string): Promise<VaultItem[]> {
 
   const result = await database.query<VaultRow>(
     `
-      SELECT id, category, title, encrypted_payload, iv, auth_tag,
-             key_version, tags, is_favorite, created_at, updated_at
+      SELECT id, category, title,
+             CASE WHEN file_name IS NULL THEN encrypted_payload ELSE NULL END AS encrypted_payload,
+             iv, auth_tag, key_version, file_name, file_size, tags, is_favorite, created_at, updated_at
       FROM workspace.vault_items
-      WHERE workspace_id = $1 AND account_id = $2
+      WHERE workspace_id = $1 AND account_id = $2 AND (file_status IS NULL OR file_status = 'ready')
       ORDER BY is_favorite DESC, created_at DESC
     `,
     [workspaceId, accountId],
@@ -770,7 +780,7 @@ export async function createVaultItem(
       )
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING id, category, title, encrypted_payload, iv, auth_tag,
-                key_version, tags, is_favorite, created_at, updated_at
+                key_version, file_name, file_size, tags, is_favorite, created_at, updated_at
     `,
     [
       workspaceId,
@@ -786,6 +796,133 @@ export async function createVaultItem(
   );
 
   return mapVaultItem(result.rows[0]);
+}
+
+export class VaultStorageLimitError extends Error {}
+export class VaultUploadError extends Error {}
+
+export async function beginVaultFile(
+  accountId: string,
+  input: { category: VaultCategory; title: string; tags: readonly string[]; fileName: string; fileSize: number },
+): Promise<string> {
+  const workspaceId = await workspaceIdFor(accountId);
+  const sealed = encryptVaultPayload("");
+  const client = await database.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT id FROM workspace.workspaces WHERE id = $1 FOR UPDATE", [workspaceId]);
+    await client.query(
+      "DELETE FROM workspace.vault_items WHERE workspace_id = $1 AND account_id = $2 AND file_status = 'uploading' AND created_at < NOW() - INTERVAL '24 hours'",
+      [workspaceId, accountId],
+    );
+    const usage = await client.query<{ total: string }>(
+      "SELECT COALESCE(SUM(file_size), 0)::text AS total FROM workspace.vault_items WHERE workspace_id = $1 AND account_id = $2",
+      [workspaceId, accountId],
+    );
+    if (Number(usage.rows[0].total) + input.fileSize > VAULT_FILE_QUOTA_BYTES) {
+      throw new VaultStorageLimitError("Vault document storage limit reached (100 MB).");
+    }
+    const result = await client.query<{ id: string }>(
+      `INSERT INTO workspace.vault_items
+       (workspace_id, account_id, category, title, encrypted_payload, iv, auth_tag, key_version, tags, file_name, file_size, file_status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'uploading')
+       RETURNING id`,
+      [workspaceId, accountId, input.category, input.title, sealed.ciphertext, sealed.iv,
+        sealed.authTag, sealed.keyVersion, [...new Set(input.tags.map(tag => tag.toLowerCase()))],
+        input.fileName, input.fileSize],
+    );
+    await client.query("COMMIT");
+    return result.rows[0].id;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function writeVaultFileChunk(accountId: string, itemId: string, index: number, data: Buffer): Promise<void> {
+  const workspaceId = await workspaceIdFor(accountId);
+  const client = await database.connect();
+  try {
+    await client.query("BEGIN");
+    const item = await client.query<{ file_size: number }>(
+      "SELECT file_size FROM workspace.vault_items WHERE id = $1 AND workspace_id = $2 AND account_id = $3 AND file_status = 'uploading' FOR UPDATE",
+      [itemId, workspaceId, accountId],
+    );
+    const size = item.rows[0]?.file_size;
+    const expected = size === undefined ? 0 : Math.min(VAULT_FILE_CHUNK_BYTES, size - index * VAULT_FILE_CHUNK_BYTES);
+    if (expected <= 0 || data.length !== expected) throw new VaultUploadError("Invalid upload chunk or upload not found.");
+    const sealed = encryptVaultBytes(data, `${itemId}:${index}`);
+    await client.query(
+      `INSERT INTO workspace.vault_file_chunks (item_id, chunk_index, chunk_size, encrypted_payload, iv, auth_tag, key_version)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (item_id, chunk_index) DO UPDATE SET chunk_size=EXCLUDED.chunk_size,
+         encrypted_payload=EXCLUDED.encrypted_payload, iv=EXCLUDED.iv, auth_tag=EXCLUDED.auth_tag, key_version=EXCLUDED.key_version`,
+      [itemId, index, data.length, sealed.ciphertext, sealed.iv, sealed.authTag, sealed.keyVersion],
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function finishVaultFile(accountId: string, itemId: string): Promise<VaultItem> {
+  const workspaceId = await workspaceIdFor(accountId);
+  const client = await database.connect();
+  try {
+    await client.query("BEGIN");
+    const item = await client.query<{ file_size: number }>(
+      "SELECT file_size FROM workspace.vault_items WHERE id = $1 AND workspace_id = $2 AND account_id = $3 AND file_status = 'uploading' FOR UPDATE",
+      [itemId, workspaceId, accountId],
+    );
+    const size = item.rows[0]?.file_size;
+    if (size === undefined) throw new VaultUploadError("Upload not found.");
+    const chunks = await client.query<{ count: string; total: string }>(
+      "SELECT COUNT(*)::text AS count, COALESCE(SUM(chunk_size),0)::text AS total FROM workspace.vault_file_chunks WHERE item_id = $1",
+      [itemId],
+    );
+    if (Number(chunks.rows[0].count) !== Math.ceil(size / VAULT_FILE_CHUNK_BYTES) || Number(chunks.rows[0].total) !== size) {
+      throw new VaultUploadError("Upload is incomplete.");
+    }
+    const result = await client.query<VaultRow>(
+      `UPDATE workspace.vault_items SET file_status = 'ready', updated_at = NOW()
+       WHERE id = $1 RETURNING id, category, title, NULL AS encrypted_payload, iv, auth_tag, key_version,
+       file_name, file_size, tags, is_favorite, created_at, updated_at`,
+      [itemId],
+    );
+    await client.query("COMMIT");
+    return mapVaultItem(result.rows[0]);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function getVaultFileChunk(accountId: string, itemId: string, index: number): Promise<Buffer | null> {
+  const workspaceId = await workspaceIdFor(accountId);
+  const result = await database.query<{ encrypted_payload: string; iv: string; auth_tag: string; key_version: number }>(
+    `SELECT c.encrypted_payload, c.iv, c.auth_tag, c.key_version
+     FROM workspace.vault_file_chunks c JOIN workspace.vault_items v ON v.id = c.item_id
+     WHERE v.id = $1 AND v.workspace_id = $2 AND v.account_id = $3 AND v.file_status = 'ready' AND c.chunk_index = $4`,
+    [itemId, workspaceId, accountId, index],
+  );
+  const row = result.rows[0];
+  return row ? decryptVaultBytes({ ciphertext: row.encrypted_payload, iv: row.iv, authTag: row.auth_tag, keyVersion: row.key_version }, `${itemId}:${index}`) : null;
+}
+
+export async function cancelVaultFileUpload(accountId: string, itemId: string): Promise<boolean> {
+  const workspaceId = await workspaceIdFor(accountId);
+  const result = await database.query(
+    "DELETE FROM workspace.vault_items WHERE id = $1 AND workspace_id = $2 AND account_id = $3 AND file_status = 'uploading'",
+    [itemId, workspaceId, accountId],
+  );
+  return (result.rowCount ?? 0) > 0;
 }
 
 /**

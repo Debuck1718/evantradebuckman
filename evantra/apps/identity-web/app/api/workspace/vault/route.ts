@@ -54,7 +54,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const accountId = await requireAuthenticatedAccount(request);
     const items = await listVaultItems(accountId);
 
-    return NextResponse.json({ items });
+    return NextResponse.json({ items }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return workspaceErrorResponse(error, "Unable to load vault items.");
   }
@@ -107,6 +107,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function DELETE(request: NextRequest): Promise<NextResponse> {
+  if (request.headers.get("origin") !== request.nextUrl.origin) {
+    return NextResponse.json({ error: "Invalid request origin." }, { status: 403 });
+  }
   try {
     const accountId = await requireAuthenticatedAccount(request);
     const itemId = request.nextUrl.searchParams.get("id")?.trim();

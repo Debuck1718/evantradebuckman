@@ -137,7 +137,10 @@ export async function queryOpenAi(
     signal: AbortSignal.timeout(20000),
   });
 
-  if (!response.ok) return undefined;
+  if (!response.ok) {
+    console.warn(`[workspace assistant] OpenAI returned HTTP ${response.status}`);
+    return undefined;
+  }
 
   const payload = (await response.json()) as {
     choices?: { message?: { content?: string } }[];
@@ -165,7 +168,7 @@ export async function queryGemini(
   input: AiPromptInput,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<AssistantInsightResult | undefined> {
-  const apiKey = env.GEMINI_API_KEY?.trim() ?? env.GOOGLE_API_KEY?.trim();
+  const apiKey = env.GEMINI_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim();
   if (!apiKey) return undefined;
 
   const baseUrl = (
@@ -182,7 +185,7 @@ export async function queryGemini(
     return undefined;
   }
 
-  const model = env.GEMINI_MODEL ?? "gemini-2.0-flash";
+  const model = env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
 
   const response = await fetch(
     `${baseUrl}/models/${encodeURIComponent(model)}:generateContent`,
@@ -217,7 +220,10 @@ export async function queryGemini(
     },
   );
 
-  if (!response.ok) return undefined;
+  if (!response.ok) {
+    console.warn(`[workspace assistant] Gemini returned HTTP ${response.status}`);
+    return undefined;
+  }
 
   const payload = (await response.json()) as {
     candidates?: { content?: { parts?: { text?: string }[] } }[];
@@ -291,8 +297,8 @@ export async function resolveInsightWithProviders(
       if (insight) {
         return { provider: name as AiProviderName, insight, attempted };
       }
-    } catch {
-      // Provider threw (network, timeout, parse). Try the next one.
+    } catch (error) {
+      console.warn(`[workspace assistant] ${name} request failed:`, error instanceof Error ? error.name : "Unknown error");
     }
   }
 

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Copy,
   CreditCard,
+  Download,
   Eye,
   EyeOff,
   FileText,
@@ -28,6 +29,7 @@ import {
 
 import { useIdentitySession } from "../../../components/identity/IdentitySessionProvider";
 import { GlassCard } from "../../../components/ui/GlassCard";
+import { VAULT_FILE_CHUNK_BYTES, VAULT_FILE_EXTENSIONS, VAULT_FILE_MAX_BYTES } from "../lib/vault-files";
 
 /*
  * Vault.
@@ -54,7 +56,9 @@ interface VaultItem {
   id: string;
   category: VaultCategory;
   title: string;
-  content: string;
+  content: string | null;
+  fileName: string | null;
+  fileSize: number | null;
   tags: string[];
   isFavorite: boolean;
   createdAt: string;
@@ -112,8 +116,11 @@ export default function VaultPage() {
   const [draftTitle, setDraftTitle] = useState("");
   const [draftCategory, setDraftCategory] = useState<VaultCategory>("contract");
   const [draftContent, setDraftContent] = useState("");
+  const [draftFile, setDraftFile] = useState<File | null>(null);
   const [draftTags, setDraftTags] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   useEffect(() => {
     async function load(): Promise<void> {
@@ -155,7 +162,8 @@ export default function VaultPage() {
 
       return (
         item.title.toLowerCase().includes(needle) ||
-        item.content.toLowerCase().includes(needle) ||
+        item.content?.toLowerCase().includes(needle) ||
+        item.fileName?.toLowerCase().includes(needle) ||
         item.tags.some((tag) => tag.toLowerCase().includes(needle))
       );
     });
@@ -170,77 +178,137 @@ export default function VaultPage() {
   }, [items]);
 
   async function createItem(): Promise<void> {
-    if (!draftTitle.trim() || !draftContent.trim()) {
-      setError("A title and some content are required.");
+    if (!draftTitle.trim() || (!draftContent.trim() && !draftFile)) {
+      setError("A title and either content or a document are required.");
+      return;
+    }
+    if (draftFile && (draftFile.size === 0 || draftFile.size > VAULT_FILE_MAX_BYTES || !VAULT_FILE_EXTENSIONS.test(draftFile.name))) {
+      setError("Choose a supported document or image up to 10 MB.");
       return;
     }
 
+    let uploadId: string | null = null;
     try {
       setSaving(true);
       setError(null);
 
-      const response = await fetch("/api/workspace/vault", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          category: draftCategory,
-          title: draftTitle,
-          content: draftContent,
-          tags: draftTags
-            .split(",")
-            .map((tag) => tag.trim())
-            .filter(Boolean),
-        }),
-      });
-
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => ({}))) as {
-          error?: string;
-        };
-        throw new Error(payload.error ?? "Unable to save the item.");
+      const tags = draftTags.split(",").map((tag) => tag.trim()).filter(Boolean);
+      let item: VaultItem;
+      if (draftFile) {
+        const response = await fetch("/api/workspace/vault/files", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ category: draftCategory, title: draftTitle, tags, fileName: draftFile.name, fileSize: draftFile.size }),
+        });
+        const payload = (await response.json()) as { id?: string; error?: string };
+        if (!response.ok || !payload.id) throw new Error(payload.error ?? "Unable to start the upload.");
+        uploadId = payload.id;
+        for (let offset = 0, index = 0; offset < draftFile.size; offset += VAULT_FILE_CHUNK_BYTES, index++) {
+          const chunk = await fetch(`/api/workspace/vault/files?id=${encodeURIComponent(uploadId)}&index=${index}`, {
+            method: "PUT", headers: { "Content-Type": "application/octet-stream" },
+            body: draftFile.slice(offset, offset + VAULT_FILE_CHUNK_BYTES),
+          });
+          if (!chunk.ok) {
+            const result = (await chunk.json().catch(() => ({}))) as { error?: string };
+            throw new Error(result.error ?? "Unable to upload the document.");
+          }
+        }
+        const completed = await fetch("/api/workspace/vault/files", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: uploadId }),
+        });
+        const result = (await completed.json()) as { item?: VaultItem; error?: string };
+        if (!completed.ok || !result.item) throw new Error(result.error ?? "Unable to finish the upload.");
+        item = result.item;
+        uploadId = null;
+      } else {
+        const response = await fetch("/api/workspace/vault", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ category: draftCategory, title: draftTitle, content: draftContent, tags }),
+        });
+        const payload = (await response.json()) as { item?: VaultItem; error?: string };
+        if (!response.ok || !payload.item) throw new Error(payload.error ?? "Unable to save the item.");
+        item = payload.item;
       }
-
-      const payload = (await response.json()) as { item: VaultItem };
-      setItems((current) => [payload.item, ...current]);
+      setItems((current) => [item, ...current]);
 
       setDraftTitle("");
       setDraftContent("");
+      setDraftFile(null);
       setDraftTags("");
       setDraftCategory("contract");
       setComposerOpen(false);
       setNotice("Item encrypted and stored.");
       window.setTimeout(() => setNotice(null), 3500);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to save the item.");
+      let message = err instanceof Error ? err.message : "Unable to save the item.";
+      if (uploadId) {
+        try {
+          const cleanup = await fetch(`/api/workspace/vault/files?id=${encodeURIComponent(uploadId)}`, { method: "DELETE" });
+          if (!cleanup.ok) throw new Error("Cleanup failed");
+        } catch {
+          message += " Refresh the vault to check whether the upload completed. Incomplete uploads older than 24 hours are cleaned up when you start another upload.";
+        }
+      }
+      setError(message);
     } finally {
       setSaving(false);
     }
   }
 
   async function removeItem(id: string): Promise<void> {
-    const previous = items;
-    setItems((current) => current.filter((item) => item.id !== id));
+    if (deletingId || !window.confirm("Permanently delete this vault item?")) return;
 
     try {
+      setDeletingId(id);
+      setError(null);
       const response = await fetch(
         `/api/workspace/vault?id=${encodeURIComponent(id)}`,
         { method: "DELETE" },
       );
 
       if (!response.ok) throw new Error("Delete failed.");
+      setItems((current) => current.filter((item) => item.id !== id));
     } catch {
-      setItems(previous);
       setError("Unable to delete that item.");
+    } finally {
+      setDeletingId(null);
     }
   }
 
   async function copyContent(item: VaultItem): Promise<void> {
+    if (item.content === null) return;
     try {
       await navigator.clipboard.writeText(item.content);
       setNotice(`"${item.title}" copied to clipboard.`);
       window.setTimeout(() => setNotice(null), 2500);
     } catch {
       setError("Clipboard access was denied.");
+    }
+  }
+
+  async function downloadFile(item: VaultItem): Promise<void> {
+      if (!item.fileName || !item.fileSize || downloadingId) return;
+      try {
+        setDownloadingId(item.id);
+        setError(null);
+        const chunks: Blob[] = [];
+        for (let index = 0; index < Math.ceil(item.fileSize / VAULT_FILE_CHUNK_BYTES); index++) {
+          const response = await fetch(`/api/workspace/vault/files?id=${encodeURIComponent(item.id)}&index=${index}`, { cache: "no-store" });
+          if (!response.ok) throw new Error("Unable to download the document.");
+          chunks.push(await response.blob());
+        }
+        const blob = new Blob(chunks, { type: "application/octet-stream" });
+        if (blob.size !== item.fileSize) throw new Error("The document download is incomplete.");
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = item.fileName;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Unable to download the document.");
+      } finally {
+        setDownloadingId(null);
     }
   }
 
@@ -267,12 +335,12 @@ export default function VaultPage() {
             <p className="mt-3 text-sm text-white/50">
               The vault is private to your account.
             </p>
-            <Link
+            <a
               href="/login?returnTo=/workspace/vault"
               className="mt-7 inline-flex rounded-xl bg-[#e6b24a] px-6 py-3 text-sm font-semibold text-[#06131f]"
             >
               Sign in with Evantra ID
-            </Link>
+            </a>
           </GlassCard>
         </div>
       </main>
@@ -304,9 +372,9 @@ export default function VaultPage() {
             </h1>
 
             <p className="mt-3 max-w-3xl text-sm leading-relaxed text-white/60 sm:text-base">
-              Contracts, credentials and records sealed with AES-256-GCM before
-              they touch the database. Your content is never written in plain
-              text, and only your account can open it.
+              Records and documents are encrypted before storage and accessible
+              to your account. The service holds the encryption key; titles,
+              tags and filenames are not encrypted.
             </p>
           </div>
 
@@ -331,7 +399,7 @@ export default function VaultPage() {
             {
               icon: ShieldCheck,
               title: "Account-scoped",
-              body: "Every read and delete is filtered by your account id, so no one else can reach your records.",
+              body: "Application reads and deletes are restricted to your account. The service holds the encryption key.",
             },
             {
               icon: Fingerprint,
@@ -377,7 +445,8 @@ export default function VaultPage() {
           <GlassCard variant="gold" className="mt-8 p-6 sm:p-8" hover={false}>
             <h2 className="text-lg font-semibold">New secure item</h2>
             <p className="mt-1 text-xs text-white/50">
-              Encrypted in this request. The plain text is never persisted.
+              Add text or one document. Documents can be up to 10 MB; total
+              document storage is limited to 100 MB per account.
             </p>
 
             <div className="mt-6 grid gap-4 sm:grid-cols-2">
@@ -416,9 +485,21 @@ export default function VaultPage() {
             </div>
 
             <label className="mt-4 flex flex-col gap-2">
+              <span className="text-xs font-medium text-white/60">Document (optional)</span>
+              <input
+                type="file"
+                accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.jpg,.jpeg,.png"
+                onChange={(event) => setDraftFile(event.target.files?.[0] ?? null)}
+                className="rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white/70"
+              />
+              <span className="text-xs text-white/50">PDF, Office documents, text, CSV, JPG or PNG. Files are not malware-scanned. Uploading a file saves it instead of the text below.</span>
+            </label>
+
+            <label className="mt-4 flex flex-col gap-2">
               <span className="text-xs font-medium text-white/60">Content</span>
               <textarea
                 value={draftContent}
+                disabled={draftFile !== null}
                 onChange={(event) => setDraftContent(event.target.value)}
                 rows={6}
                 placeholder="Paste the contract text, credential details, or notes you need kept private."
@@ -479,7 +560,7 @@ export default function VaultPage() {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search decrypted contents…"
+              placeholder="Search titles, text, filenames or tags…"
               className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-3 pl-11 pr-4 text-sm text-white outline-none placeholder:text-white/30 focus:border-[#e6b24a]"
             />
           </div>
@@ -572,7 +653,7 @@ export default function VaultPage() {
                         {item.isFavorite && (
                           <Star size={15} className="text-[#e6b24a]" />
                         )}
-                        <button
+                        {!item.fileName && <button
                           type="button"
                           aria-label={
                             isOpen ? "Hide contents" : "Reveal contents"
@@ -586,10 +667,11 @@ export default function VaultPage() {
                           className="rounded-lg p-2 text-white/45 transition hover:bg-white/5 hover:text-white"
                         >
                           {isOpen ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
+                        </button>}
                         <button
                           type="button"
                           aria-label="Delete item"
+                          disabled={deletingId !== null}
                           onClick={() => void removeItem(item.id)}
                           className="rounded-lg p-2 text-white/45 transition hover:bg-red-500/10 hover:text-red-300"
                         >
@@ -600,18 +682,20 @@ export default function VaultPage() {
 
                     {/* Content */}
                     <div className="mt-5 flex-1">
-                      {isOpen ? (
+                      {item.fileName ? (
+                        <div className="rounded-xl border border-white/5 bg-black/30 p-4 text-sm text-white/70">
+                          <p className="break-all">{item.fileName}</p>
+                          <p className="mt-2 text-xs text-white/40">{((item.fileSize ?? 0) / 1_000_000).toFixed(2)} MB · Encrypted document</p>
+                        </div>
+                      ) : isOpen ? (
                         <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-xl border border-white/5 bg-black/30 p-4 font-mono text-xs leading-6 text-white/85">
                           {item.content}
                         </pre>
                       ) : (
                         <div className="rounded-xl border border-white/5 bg-black/30 p-4">
-                          <p className="select-none font-mono text-xs leading-6 text-white/30 blur-[3px]">
-                            {item.content.slice(0, 220) || "Encrypted payload"}
-                          </p>
                           <p className="mt-3 flex items-center gap-1.5 text-[11px] text-white/40">
                             <Lock size={12} />
-                            Decrypted on reveal
+                            Content hidden
                           </p>
                         </div>
                       )}
@@ -628,14 +712,24 @@ export default function VaultPage() {
                         </span>
                       ))}
 
-                      <button
+                      {item.fileName ? (
+                        <button
+                          type="button"
+                          disabled={downloadingId !== null}
+                          onClick={() => void downloadFile(item)}
+                          className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-medium text-[#e6b24a] disabled:opacity-50"
+                        >
+                          <Download size={12} />
+                          {downloadingId === item.id ? "Downloading..." : "Download"}
+                        </button>
+                      ) : <button
                         type="button"
                         onClick={() => void copyContent(item)}
                         className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-medium text-[#e6b24a] transition hover:text-[#fae59a]"
                       >
                         <Copy size={12} />
                         Copy
-                      </button>
+                      </button>}
                     </div>
 
                     <p className="mt-3 text-[11px] text-white/30">

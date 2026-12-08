@@ -39,6 +39,17 @@ export default function HomePage() {
 
         <EcosystemSection />
 
+        <section className="border-y border-white/10 bg-[#06131f] px-6 py-20 text-white lg:px-10 lg:py-24">
+          <div className="mx-auto flex max-w-[1440px] flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-3xl">
+              <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#e6b24a]">Evantra Workspace</p>
+              <h2 className="mt-4 text-3xl font-semibold tracking-tight sm:text-5xl">Make room for what matters.</h2>
+              <p className="mt-5 text-lg leading-8 text-white/65">Bring your commitments, ideas, calendar and important records together in one place—so you can focus on your next step.</p>
+            </div>
+            <Link href="/workspace" className="btn-glow shrink-0">Discover Workspace</Link>
+          </div>
+        </section>
+
         {/* Evantra Identity */}
 
         <section className="relative overflow-hidden border-y border-white/10 bg-[#081521] py-24">

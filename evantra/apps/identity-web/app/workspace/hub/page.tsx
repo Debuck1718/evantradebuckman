@@ -31,7 +31,7 @@ const kernelModules = [
     title: "Encrypted Vault",
     tagline: "Sealed Records & Credentials",
     description:
-      "Contracts, credentials and identity records sealed with AES-256-GCM before storage, scoped to your account and decrypted only for you.",
+      "Keep notes and documents encrypted at rest, with access scoped to your account. The service holds the encryption key.",
     icon: Lock,
     href: "/workspace/vault",
     badge: "AES-256-GCM",
@@ -41,7 +41,7 @@ const kernelModules = [
     title: "Promise Graph",
     tagline: "Bilateral Accountability",
     description:
-      "Track every promise and commitment with explicit accountability, due dates, renegotiation histories, and trust ratings.",
+      "Record commitments, due dates and status changes so you can keep track of what matters.",
     icon: Target,
     href: "/workspace/promises",
     badge: "Trust Engine",
@@ -51,7 +51,7 @@ const kernelModules = [
     title: "Burden Intelligence",
     tagline: "Cognitive Load & Energy",
     description:
-      "Continuously monitors workload strain, context switches, and meeting density to enforce protective focus guardrails.",
+      "Record a workload snapshot to understand your current burden and make a more informed plan.",
     icon: BrainCircuit,
     href: "/workspace/burden",
     badge: "Burnout Defense",
@@ -61,7 +61,7 @@ const kernelModules = [
     title: "Knowledge Base",
     tagline: "Notes & Research",
     description:
-      "Structured notes and research documents with parent/child nesting and links between related entries, stored in your workspace.",
+      "Capture notes, ideas and research in a searchable workspace.",
     icon: FileText,
     href: "/workspace/knowledge",
     badge: "Documents",
@@ -71,7 +71,7 @@ const kernelModules = [
     title: "Temporal Planner",
     tagline: "Deep Work Allocation",
     description:
-      "Orchestrates daily focus blocks, buffers recovery windows, and shields high-priority creative time from meeting overload.",
+      "Schedule events and focus blocks to make time for your priorities.",
     icon: Calendar,
     href: "/workspace/calendar",
     badge: "Orchestrator",
@@ -110,7 +110,7 @@ const kernelModules = [
     title: "Workspace Assistant",
     tagline: "Grounded Context Answers",
     description:
-      "Ask about your priorities, deadlines and at-risk commitments. Answers are grounded strictly in your own workspace records, with the source of each point cited.",
+      "Ask for a briefing using available workspace context; responses may use AI or a basic fallback.",
     icon: Bot,
     href: "/workspace/assistant",
     badge: "Grounded",
@@ -191,12 +191,12 @@ export default function WorkspaceHubPage() {
             <p className="mt-3 text-sm text-white/50">
               Sign in to enter the Evantra Workspace OS command center.
             </p>
-            <Link
+            <a
               href="/login?returnTo=/workspace/hub"
               className="mt-7 inline-flex items-center justify-center rounded-xl bg-[#e6b24a] px-6 py-3 text-sm font-semibold text-[#06131f] transition hover:bg-[#f0c261]"
             >
               Sign in with Evantra ID
-            </Link>
+            </a>
           </GlassCard>
         </div>
       </main>

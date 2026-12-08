@@ -35,7 +35,7 @@ export default function WorkspacePreview({
 
           <ul className="mt-8 space-y-4">
             {[
-              "Zero-knowledge security backed by the Evantra Kernel.",
+              "Vault content encrypted at rest with a server-managed key.",
               "Capture promises and commitments in a single action.",
               "Run a burden scan to see where your workload stands.",
               "Live telemetry that measures the plan you actually live.",
@@ -143,7 +143,7 @@ export default function WorkspacePreview({
 
                 <p className="mt-4 text-sm leading-6 text-white/65">
                   Your native operating system for life, work, and identity.
-                  Backed by the Evantra Kernel with zero-knowledge security,
+                  With account-scoped access, encrypted vault storage,
                   cognitive burden defense, and promise accountability.
                 </p>
 

@@ -70,13 +70,18 @@ export interface EncryptedPayload {
 }
 
 export function encryptVaultPayload(plaintext: string): EncryptedPayload {
+  return encryptVaultBytes(Buffer.from(plaintext, "utf8"));
+}
+
+export function encryptVaultBytes(plaintext: Buffer, associatedData?: string): EncryptedPayload {
   const key = resolveMasterKey();
   const iv = randomBytes(12); // 96-bit nonce, recommended for GCM
 
   const cipher = createCipheriv(ALGORITHM, key, iv);
+  if (associatedData) cipher.setAAD(Buffer.from(associatedData, "utf8"));
 
   const ciphertext = Buffer.concat([
-    cipher.update(plaintext, "utf8"),
+    cipher.update(plaintext),
     cipher.final(),
   ]);
 
@@ -94,6 +99,15 @@ export function decryptVaultPayload(payload: {
   authTag: string;
   keyVersion: number;
 }): string {
+  return decryptVaultBytes(payload).toString("utf8");
+}
+
+export function decryptVaultBytes(payload: {
+  ciphertext: string;
+  iv: string;
+  authTag: string;
+  keyVersion: number;
+}, associatedData?: string): Buffer {
   if (payload.keyVersion !== CURRENT_KEY_VERSION) {
     throw new Error(
       `Vault payload was encrypted with key version ${payload.keyVersion}, ` +
@@ -108,6 +122,7 @@ export function decryptVaultPayload(payload: {
     key,
     Buffer.from(payload.iv, "base64"),
   );
+  if (associatedData) decipher.setAAD(Buffer.from(associatedData, "utf8"));
 
   decipher.setAuthTag(Buffer.from(payload.authTag, "base64"));
 
@@ -116,7 +131,7 @@ export function decryptVaultPayload(payload: {
     decipher.final(),
   ]);
 
-  return plaintext.toString("utf8");
+  return plaintext;
 }
 
 /** True when the vault key is configured, without leaking it. */

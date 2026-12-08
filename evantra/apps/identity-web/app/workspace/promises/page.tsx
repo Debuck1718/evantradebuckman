@@ -24,6 +24,7 @@ import {
 } from "../lib/intelligence";
 import { useIdentitySession } from "../../../components/identity/IdentitySessionProvider";
 import { GlassCard } from "../../../components/ui/GlassCard";
+import { localDateTimeToIso } from "../lib/dates";
 
 const statuses: readonly { value: PromiseStatus; label: string; badgeColor: string }[] = [
   {
@@ -124,7 +125,7 @@ export default function WorkspacePromisesPage() {
         },
         body: JSON.stringify({
           title,
-          dueAt,
+          dueAt: localDateTimeToIso(dueAt),
         }),
       });
 

@@ -6,6 +6,7 @@ process.env.DATABASE_URL = "postgres://test:test@localhost/test";
 const { getWorkspacePool } = await import("../app/api/workspace/_database.ts");
 const inbound = await import("../app/api/admin/inbound/route.ts");
 const support = await import("../app/api/admin/support/route.ts");
+const adminAccess = await import("../app/api/workspace/admin-access/route.ts");
 const id = "b207bc01-fde1-4601-8a8b-2d47c884994f";
 
 function request(path, method = "GET", body) {
@@ -35,6 +36,9 @@ for (const role of ["OWNER", "ADMIN", "MEMBER"]) {
       assert.equal((await inbound.GET(request("/api/admin/inbound"))).status, expected);
       assert.equal((await inbound.PATCH(request("/api/admin/inbound", "PATCH", { id }))).status, expected);
       assert.equal((await support.GET(request("/api/admin/support"))).status, expected);
+      const access = await adminAccess.GET(request("/api/workspace/admin-access"));
+      assert.equal(access.status, 200);
+      assert.equal((await access.json()).allowed, role !== "MEMBER");
       if (role === "MEMBER") {
         assert.equal((await support.PATCH(request("/api/admin/support", "PATCH", { id, status: "IN_REVIEW" }))).status, 403);
         assert.equal(query.mock.calls.some((call) => /workspace\.inbound_emails|workspace\.support_requests/.test(call.arguments[0])), false);

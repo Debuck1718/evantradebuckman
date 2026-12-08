@@ -28,22 +28,42 @@ import { workspaceNavigation } from "../../app/workspace/lib/navigation";
  */
 export function WorkspaceShell({
   children,
+  requireAdmin = false,
 }: {
   children: ReactNode;
+  requireAdmin?: boolean;
 }) {
   const pathname = usePathname();
-  const { account, session } = useIdentitySession();
+  const { account, session, loading } = useIdentitySession();
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerPath, setDrawerPath] = useState<string | null>(null);
+  const drawerOpen = drawerPath !== null && drawerPath === pathname;
+  const [adminResult, setAdminResult] = useState<{
+    sessionId: string;
+    status: "allowed" | "denied" | "error";
+  } | null>(null);
+  const [adminRetry, setAdminRetry] = useState(0);
+  const sessionId = session?.sessionId;
 
-  /*
-   * Any navigation closes the drawer so the
-   * destination is immediately visible on
-   * small screens.
-   */
   useEffect(() => {
-    setDrawerOpen(false);
-  }, [pathname]);
+    if (!sessionId) return;
+    const controller = new AbortController();
+    fetch("/api/workspace/admin-access", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Admin access check failed.");
+        const result: { allowed: boolean } = await response.json();
+        setAdminResult({ sessionId, status: result.allowed ? "allowed" : "denied" });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        console.error("Admin access check failed:", error);
+        setAdminResult({ sessionId, status: "error" });
+      });
+    return () => controller.abort();
+  }, [sessionId, adminRetry]);
+
+  const adminStatus = loading ? "loading" : !sessionId ? "denied" :
+    adminResult?.sessionId === sessionId ? adminResult.status : "loading";
 
   /*
    * Lock background scrolling while the
@@ -75,6 +95,7 @@ export function WorkspaceShell({
           pathname={pathname}
           account={account}
           initials={initials}
+          isAdmin={adminStatus === "allowed"}
         />
       </aside>
 
@@ -86,7 +107,7 @@ export function WorkspaceShell({
           <button
             type="button"
             aria-label="Close navigation"
-            onClick={() => setDrawerOpen(false)}
+            onClick={() => setDrawerPath(null)}
             className="absolute inset-0 bg-[#03101a]/80 backdrop-blur-sm"
           />
 
@@ -95,7 +116,7 @@ export function WorkspaceShell({
               <button
                 type="button"
                 aria-label="Close navigation"
-                onClick={() => setDrawerOpen(false)}
+                onClick={() => setDrawerPath(null)}
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-white/70 transition hover:border-[#e6b24a]/40 hover:text-[#e6b24a]"
               >
                 <X size={17} />
@@ -106,6 +127,7 @@ export function WorkspaceShell({
               pathname={pathname}
               account={account}
               initials={initials}
+              isAdmin={adminStatus === "allowed"}
             />
           </aside>
         </div>
@@ -121,7 +143,7 @@ export function WorkspaceShell({
               <button
                 type="button"
                 aria-label="Open navigation"
-                onClick={() => setDrawerOpen(true)}
+                onClick={() => setDrawerPath(pathname)}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-white/75 transition hover:border-[#e6b24a]/40 hover:text-[#e6b24a] lg:hidden"
               >
                 <Menu size={18} />
@@ -154,25 +176,39 @@ export function WorkspaceShell({
                 </span>
               )}
 
-              <Link
+              <a
                 href="/security"
                 className="hidden rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs font-medium text-white/70 transition hover:border-white/20 hover:text-white sm:inline-flex"
               >
                 Security
-              </Link>
+              </a>
 
-              <Link
+              <a
                 href="/logout"
                 className="inline-flex items-center gap-2 rounded-xl border border-[#e6b24a]/30 bg-[#e6b24a]/10 px-3 py-2 text-xs font-semibold text-[#e6b24a] transition hover:bg-[#e6b24a] hover:text-[#06131f]"
               >
                 <LogOut size={14} />
                 <span className="hidden sm:inline">Sign out</span>
-              </Link>
+              </a>
             </div>
           </div>
         </header>
 
-        {children}
+        {adminStatus === "error" && (
+          <div role="alert" className="mx-4 mt-4 rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300 sm:mx-6 lg:mx-10">
+            Unable to check admin access.{" "}
+            <button type="button" className="underline" onClick={() => setAdminRetry(value => value + 1)}>
+              Try again
+            </button>
+          </div>
+        )}
+        {requireAdmin && adminStatus !== "allowed" ? (
+          <main className="mx-auto max-w-4xl px-6 py-12 text-white/70">
+            {adminStatus === "loading" ? "Checking admin access..." :
+              adminStatus === "error" ? "Admin access could not be verified." :
+                session ? "Evantra Team admin access is required." : "Sign in to access the admin console."}
+          </main>
+        ) : children}
       </div>
     </div>
   );
@@ -186,10 +222,12 @@ function WorkspaceSidebarContent({
   pathname,
   account,
   initials,
+  isAdmin,
 }: {
   pathname: string | null;
   account: { firstName?: string; lastName?: string; evantraId?: string } | null;
   initials: string;
+  isAdmin: boolean;
 }) {
   return (
     <>
@@ -247,6 +285,21 @@ function WorkspaceSidebarContent({
             </div>
           </div>
         ))}
+        {isAdmin && (
+          <div className="mb-5">
+            <p className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[0.24em] text-white/30">
+              Administration
+            </p>
+            <Link
+              href="/admin"
+              aria-current={pathname === "/admin" || pathname?.startsWith("/admin/") ? "page" : undefined}
+              className="group flex items-center gap-3 rounded-xl border border-transparent px-3 py-2.5 text-sm text-white/65 transition hover:border-white/10 hover:bg-white/[0.04] hover:text-white"
+            >
+              <ShieldCheck size={17} className="text-white/40 group-hover:text-[#e6b24a]" />
+              <span className="font-medium">Admin console</span>
+            </Link>
+          </div>
+        )}
       </nav>
 
       {/* Identity footer */}

@@ -6,6 +6,7 @@ import { CalendarDays, Check, Loader2, Plus } from "lucide-react";
 
 import { useIdentitySession } from "../../../components/identity/IdentitySessionProvider";
 import { GlassCard } from "../../../components/ui/GlassCard";
+import { localDateTimeToIso } from "../lib/dates";
 
 interface CalendarEvent {
   id: string;
@@ -27,29 +28,19 @@ export default function CalendarPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function loadEvents(): Promise<void> {
-    if (!session) return;
-    const response = await fetch("/api/workspace/calendar", {
-      cache: "no-store",
-      headers: {},
-    });
-    if (!response.ok) {
-      const payload = (await response
-        .json()
-        .catch(() => ({}))) as { error?: string };
-
-      throw new Error(payload.error ?? "Unable to load calendar.");
-    }
-    const payload = (await response.json()) as { events: CalendarEvent[] };
-    setEvents(payload.events);
-  }
-
   useEffect(() => {
-    void loadEvents().catch(err =>
-      setError(
-        err instanceof Error ? err.message : "Unable to load calendar.",
-      ),
-    );
+    if (!session) return;
+    const controller = new AbortController();
+    fetch("/api/workspace/calendar", { cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        const payload = (await response.json()) as { events?: CalendarEvent[]; error?: string };
+        if (!response.ok || !payload.events) throw new Error(payload.error ?? "Unable to load calendar.");
+        setEvents(payload.events);
+      })
+      .catch(err => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Unable to load calendar.");
+      });
+    return () => controller.abort();
   }, [session]);
 
   async function submit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -59,10 +50,13 @@ export default function CalendarPage() {
     try {
       setBusy(true);
       setError("");
+      const start = localDateTimeToIso(startAt);
+      const end = localDateTimeToIso(endAt);
+      if (end <= start) throw new Error("End time must be after start time.");
       const response = await fetch("/api/workspace/calendar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, description, startAt, endAt, focusBlock }),
+        body: JSON.stringify({ title, description, startAt: start, endAt: end, focusBlock }),
       });
       const payload = (await response.json()) as { event?: CalendarEvent; error?: string };
       if (!response.ok) throw new Error(payload.error ?? "Unable to schedule event.");
@@ -80,7 +74,7 @@ export default function CalendarPage() {
   }
 
   if (loading) return <main className="flex min-h-screen items-center justify-center bg-[#06131f] text-white"><Loader2 className="animate-spin text-[#e6b24a]" /></main>;
-  if (!session) return <main className="flex min-h-screen items-center justify-center bg-[#06131f] px-6 text-white"><GlassCard variant="elevated" className="w-full max-w-md p-8 text-center"><h1 className="text-2xl font-semibold">Sign in required</h1><Link href="/login" className="mt-6 inline-flex rounded-xl bg-[#e6b24a] px-6 py-3 text-sm font-semibold text-[#06131f]">Sign in</Link></GlassCard></main>;
+  if (!session) return <main className="flex min-h-screen items-center justify-center bg-[#06131f] px-6 text-white"><GlassCard variant="elevated" className="w-full max-w-md p-8 text-center"><h1 className="text-2xl font-semibold">Sign in required</h1><a href="/login" className="mt-6 inline-flex rounded-xl bg-[#e6b24a] px-6 py-3 text-sm font-semibold text-[#06131f]">Sign in</a></GlassCard></main>;
 
   return (
     <main className="min-h-screen bg-[#06131f] px-6 py-10 text-white md:px-8 md:py-14">

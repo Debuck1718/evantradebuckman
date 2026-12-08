@@ -17,6 +17,7 @@ import {
   Mail,
   BookOpen,
   ShieldCheck,
+  LayoutDashboard,
 } from "lucide-react";
 
 import { EvantraButton } from "@/components/shared/EvantraButton";
@@ -61,6 +62,11 @@ const navigation = [
     label: "Identity",
     href: "/identity",
     icon: ShieldCheck,
+  },
+  {
+    label: "Workspace",
+    href: "/workspace",
+    icon: LayoutDashboard,
   },
   {
     label: "Contact",

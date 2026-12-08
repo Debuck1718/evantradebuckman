@@ -35,6 +35,10 @@ const navigation = [
     href: "/identity",
   },
   {
+    label: "Workspace",
+    href: "/workspace",
+  },
+  {
     label: "Contact",
     href: "/contact",
   },
@@ -67,7 +71,7 @@ export default function Navigation({
   return (
     <nav
       aria-label="Primary navigation"
-      className="flex items-center gap-7"
+      className="flex items-center gap-5"
     >
       {navigation.map((item) => {
         const active = isActive(item.href);

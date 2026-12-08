@@ -43,6 +43,13 @@ export const searchIndex: SearchEntry[] = [
     group: "Products",
   },
   {
+    title: "Evantra Workspace",
+    description: "Organize commitments, notes, calendar and important records in one workspace.",
+    href: "/workspace",
+    keywords: ["workspace", "vault", "documents", "planning", "notes", "calendar"],
+    group: "Products",
+  },
+  {
     title: "Software & Platforms",
     description: "Evantra software engineering: enterprise platforms, cloud and applied AI.",
     href: "/companies/software",

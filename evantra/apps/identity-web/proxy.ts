@@ -5,7 +5,7 @@ type SurfaceMode = "workspace" | "identity" | "all";
 const APP_SURFACE =
   (process.env.EVANTRA_APP_SURFACE as SurfaceMode | undefined) ?? "all";
 
-const WORKSPACE_PATH_PREFIXES = ["/workspace", "/api/workspace"];
+const WORKSPACE_PATH_PREFIXES = ["/workspace", "/api/workspace", "/admin", "/api/admin"];
 
 const ALWAYS_PUBLIC_PREFIXES = [
   "/_next",
@@ -84,7 +84,7 @@ function allowRequest(pathname: string): boolean {
 export function proxy(request: NextRequest): NextResponse {
   const pathname = request.nextUrl.pathname;
 
-  if (isPublicAsset(pathname)) {
+  if (isPublicAsset(pathname) || pathname === "/api/backend/identity/session") {
     return NextResponse.next();
   }
 
